@@ -1,0 +1,152 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctrl="using:DomaiNation.App.Controls"
+             xmlns:conv="using:DomaiNation.App.Converters"
+             x:Class="DomaiNation.App.Views.Pages.DomainRedirectsPageView">
+
+  <StackPanel Spacing="14">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+      <StackPanel Spacing="3">
+        <WrapPanel Orientation="Horizontal">
+          <TextBlock Text="Rules &amp; Diagnostics — " Classes="page-title" />
+          <TextBlock Text="{Binding ActiveZone.Name}" Classes="page-title" Foreground="{StaticResource AccentBrush}" />
+        </WrapPanel>
+        <TextBlock Text="Manage Single Redirect Rules (Dynamic Redirects) and verify live DNS propagation via DoH." Classes="page-subtitle" />
+      </StackPanel>
+
+      <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center"
+                 IsVisible="{Binding RulesActiveTab, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=redirects}">
+        <Button Classes="btn" Margin="0,0,6,0" Content="Preset www -&gt; root" Command="{Binding OpenPresetWwwToRootModalCommand}" />
+        <Button Classes="btn" Margin="0,0,6,0" Content="Preset root -&gt; www" Command="{Binding OpenPresetRootToWwwModalCommand}" />
+        <Button Classes="btn btn-primary" Command="{Binding OpenAddRedirectRuleModalCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="5">
+            <ctrl:HugeIcon IconName="plus" Width="13" Height="13" />
+            <TextBlock Text="Add Rule" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </WrapPanel>
+    </Grid>
+
+    <!-- Sub-Navigation Tabs -->
+    <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1">
+      <StackPanel Orientation="Horizontal" Spacing="6">
+        <Button Classes="tab-btn" Content="Single Redirect Rules"
+                Classes.active="{Binding RulesActiveTab, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=redirects}"
+                Command="{Binding SetRulesTabCommand}" CommandParameter="redirects" />
+        <Button Classes="tab-btn" Content="DNS Propagation Checker (DoH)"
+                Classes.active="{Binding RulesActiveTab, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=diagnostics}"
+                Command="{Binding SetRulesTabCommand}" CommandParameter="diagnostics" />
+      </StackPanel>
+    </Border>
+
+    <!-- TAB 1: SINGLE REDIRECT RULES -->
+    <Border Classes="table-wrap"
+            IsVisible="{Binding RulesActiveTab, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=redirects}">
+      <StackPanel>
+        <Border Classes="table-header">
+          <Grid ColumnDefinitions="62,160,*,*,58,74" ColumnSpacing="10">
+              <TextBlock Text="STATE" Classes="th" />
+              <TextBlock Grid.Column="1" Text="DESCRIPTION" Classes="th" />
+              <TextBlock Grid.Column="2" Text="EXPRESSION" Classes="th" />
+              <TextBlock Grid.Column="3" Text="TARGET URL" Classes="th" />
+              <TextBlock Grid.Column="4" Text="CODE" Classes="th" />
+              <TextBlock Grid.Column="5" Text="ACTIONS" Classes="th" HorizontalAlignment="Right" />
+            </Grid>
+          </Border>
+
+          <ItemsControl ItemsSource="{Binding RedirectRules}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Border Classes="table-row">
+                  <Grid ColumnDefinitions="62,160,*,*,58,74" ColumnSpacing="10">
+                    <ToggleSwitch IsChecked="{Binding Enabled}"
+                                  Command="{Binding $parent[Window].DataContext.ToggleRedirectRuleEnabledCommand}"
+                                  CommandParameter="{Binding}" />
+                    <TextBlock Grid.Column="1" Text="{Binding Description}" FontWeight="SemiBold"
+                               TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Description}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="2" Text="{Binding Expression}" FontSize="11.5"
+                               TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Expression}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="3" Text="{Binding TargetUrl}" FontSize="11.5"
+                               Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"
+                               ToolTip.Tip="{Binding TargetUrl}" VerticalAlignment="Center" />
+                    <Border Grid.Column="4" Classes="badge badge-info" HorizontalAlignment="Left">
+                      <TextBlock Text="{Binding StatusCode}" FontSize="10.5" Foreground="{StaticResource AccentTextBrush}" />
+                    </Border>
+                    <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="5" HorizontalAlignment="Right" VerticalAlignment="Center">
+                      <Button Classes="btn btn-icon-sm" ToolTip.Tip="Edit redirect rule"
+                              Command="{Binding $parent[Window].DataContext.OpenEditRedirectRuleModalCommand}"
+                              CommandParameter="{Binding}">
+                        <ctrl:HugeIcon IconName="edit" Width="13" Height="13" />
+                      </Button>
+                      <Button Classes="btn btn-icon-sm btn-danger" ToolTip.Tip="Delete redirect rule"
+                              Command="{Binding $parent[Window].DataContext.RequestDeleteRedirectRuleCommand}"
+                              CommandParameter="{Binding}">
+                        <ctrl:HugeIcon IconName="trash" Width="13" Height="13" />
+                      </Button>
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <Border Padding="28" IsVisible="{Binding RedirectRules.Count, Converter={x:Static conv:UiConverters.IntZeroToBool}}">
+            <TextBlock Text="No Single Redirect Rules configured on this zone yet." Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center" />
+          </Border>
+      </StackPanel>
+    </Border>
+
+    <!-- TAB 2: DNS PROPAGATION CHECKER (DoH) -->
+    <StackPanel Spacing="12"
+                IsVisible="{Binding RulesActiveTab, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=diagnostics}">
+      <Border Classes="card">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Multi-Resolver DNS Propagation Checker (DoH + Local OS)" Classes="card-title" />
+          <Grid ColumnDefinitions="*,110,Auto" ColumnSpacing="8">
+            <TextBox PlaceholderText="example.com or sub.example.com" Text="{Binding DiagHostname}" />
+            <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding DiagRecordTypes}" SelectedItem="{Binding DiagRecordType}" />
+            <Button Grid.Column="2" Classes="btn btn-primary" Command="{Binding RunDnsPropagationCheckCommand}" IsEnabled="{Binding !IsDiagRunning}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <ctrl:HugeIcon IconName="network" Width="13" Height="13" />
+                <TextBlock Text="Check Propagation" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <Border Classes="table-wrap" IsVisible="{Binding DiagResult, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+          <StackPanel MinWidth="620">
+            <Border Classes="table-header">
+              <Grid ColumnDefinitions="185,84,80,*" ColumnSpacing="10">
+                <TextBlock Text="RESOLVER" Classes="th" />
+                <TextBlock Grid.Column="1" Text="STATUS" Classes="th" />
+                <TextBlock Grid.Column="2" Text="LATENCY" Classes="th" />
+                <TextBlock Grid.Column="3" Text="DNS ANSWERS" Classes="th" />
+              </Grid>
+            </Border>
+
+            <ItemsControl ItemsSource="{Binding DiagResult.Results}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Classes="table-row">
+                    <Grid ColumnDefinitions="185,84,80,*" ColumnSpacing="10">
+                      <TextBlock Text="{Binding ResolverName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                      <Border Grid.Column="1" Classes="badge badge-info" HorizontalAlignment="Left">
+                        <TextBlock FontSize="10.5" Foreground="{StaticResource AccentTextBrush}" Text="{Binding Success}" />
+                      </Border>
+                      <TextBlock Grid.Column="2" FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center"><Run Text="{Binding LatencyMs}" /><Run Text=" ms" /></TextBlock>
+                      <TextBlock Grid.Column="3" Text="{Binding AnswersDisplay}" TextWrapping="Wrap"
+                                 FontSize="11.5" VerticalAlignment="Center" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+    </StackPanel>
+  </StackPanel>
+</UserControl>

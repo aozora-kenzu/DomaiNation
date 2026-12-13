@@ -1,0 +1,189 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctrl="using:DomaiNation.App.Controls"
+             xmlns:conv="using:DomaiNation.App.Converters"
+             x:Class="DomaiNation.App.Views.Pages.OverviewPageView">
+
+  <StackPanel Spacing="14">
+    <!-- Page Header -->
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+      <StackPanel Spacing="3">
+        <TextBlock Text="Workspace Overview" Classes="page-title" />
+        <TextBlock Text="Centralized Cloudflare multi-account health, zones, DNS cache, and live activity." Classes="page-subtitle" />
+      </StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+        <Button Classes="btn" Command="{Binding OpenAddAccountModalCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <ctrl:HugeIcon IconName="key" Width="13" Height="13" />
+            <TextBlock Text="Add Account" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Classes="btn" Command="{Binding CheckForUpdatesCommand}" CommandParameter="{x:False}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <ctrl:HugeIcon IconName="download" Width="13" Height="13" />
+            <TextBlock Text="Check Update" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Classes="btn btn-primary" Command="{Binding SyncAllZonesCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <ctrl:HugeIcon IconName="refresh" Width="13" Height="13" />
+            <TextBlock Text="Sync All" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+    </Grid>
+
+    <!-- 5-Column KPI Stat Cards -->
+    <UniformGrid Columns="5" Margin="0,0,0,2">
+      <Border Classes="stat-card" Margin="0,0,6,0" ClipToBounds="True">
+        <StackPanel Spacing="3">
+          <TextBlock Text="Total Accounts" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="{Binding TotalAccountsCount}" FontSize="22" FontWeight="Bold" />
+          <TextBlock FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" TextTrimming="CharacterEllipsis"><Run Text="{Binding ActiveAccountsCount}" /><Run Text=" active" /></TextBlock>
+        </StackPanel>
+      </Border>
+
+      <Border Classes="stat-card" Margin="3,0,3,0" ClipToBounds="True">
+        <StackPanel Spacing="3">
+          <TextBlock Text="Total Zones" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="{Binding TotalZonesCount}" FontSize="22" FontWeight="Bold" />
+          <TextBlock FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" TextTrimming="CharacterEllipsis"><Run Text="{Binding ActiveZonesCount}" /><Run Text=" active" /></TextBlock>
+        </StackPanel>
+      </Border>
+
+      <Border Classes="stat-card" Margin="3,0,3,0" ClipToBounds="True">
+        <StackPanel Spacing="3">
+          <TextBlock Text="Pending Zones" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="{Binding PendingZonesCount}" FontSize="22" FontWeight="Bold"
+                     Foreground="{Binding PendingZonesCount, Converter={x:Static conv:UiConverters.BoolToWarningText}}" />
+          <TextBlock Text="Awaiting NS check" FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+      </Border>
+
+      <Border Classes="stat-card" Margin="3,0,3,0" ClipToBounds="True">
+        <StackPanel Spacing="3">
+          <TextBlock Text="Dev Mode Zones" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="{Binding DevModeZonesCount}" FontSize="22" FontWeight="Bold"
+                     Foreground="{Binding DevModeZonesCount, Converter={x:Static conv:UiConverters.BoolToWarningText}}" />
+          <TextBlock Text="Bypassing cache" FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+      </Border>
+
+      <Border Classes="stat-card" Margin="6,0,0,0" ClipToBounds="True">
+        <StackPanel Spacing="3">
+          <TextBlock Text="Active Tunnels" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="{Binding ActiveTunnelsCount}" FontSize="22" FontWeight="Bold"
+                     Foreground="{StaticResource AccentBrush}" />
+          <TextBlock FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" TextTrimming="CharacterEllipsis"><Run Text="{Binding CachedDnsRecordsCount}" /><Run Text=" DNS cached" /></TextBlock>
+        </StackPanel>
+      </Border>
+    </UniformGrid>
+
+    <!-- 2-Column Overview Cards -->
+    <Grid ColumnDefinitions="*,14,*">
+      <!-- Account Breakdown -->
+      <Border Grid.Column="0" Classes="card" ClipToBounds="True">
+        <StackPanel Spacing="12">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+            <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+              <ctrl:HugeIcon IconName="key" Width="14" Height="14" Foreground="{StaticResource AccentBrush}" />
+              <TextBlock Text="Account Breakdown" Classes="card-title" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+            <Button Grid.Column="1" Classes="btn btn-sm" Content="Manage"
+                    Command="{Binding NavigateRouteNameCommand}" CommandParameter="Accounts" />
+          </Grid>
+
+          <Border Classes="table-wrap" IsVisible="{Binding Accounts.Count, Converter={x:Static conv:UiConverters.IntPositiveToBool}}">
+            <StackPanel>
+              <Border Classes="table-header">
+                <Grid ColumnDefinitions="*,74,44,86" ColumnSpacing="8">
+                  <TextBlock Text="ACCOUNT" Classes="th" />
+                  <TextBlock Grid.Column="1" Text="STATUS" Classes="th" />
+                  <TextBlock Grid.Column="2" Text="ZONES" Classes="th" />
+                  <TextBlock Grid.Column="3" Text="LAST SYNC" Classes="th" />
+                </Grid>
+              </Border>
+              <ItemsControl ItemsSource="{Binding Accounts}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border Classes="table-row">
+                      <Grid ColumnDefinitions="*,74,44,86" ColumnSpacing="8">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7" VerticalAlignment="Center">
+                          <Border Width="8" Height="8" CornerRadius="99" VerticalAlignment="Center"
+                                  Background="{Binding BadgeColor, Converter={x:Static conv:UiConverters.HexToBrush}}" />
+                          <TextBlock Grid.Column="1" Text="{Binding Label}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                        </Grid>
+                        <Border Grid.Column="1" Classes="badge" HorizontalAlignment="Left"
+                                Background="{Binding Status, Converter={x:Static conv:UiConverters.StatusBackground}}"
+                                BorderBrush="{Binding Status, Converter={x:Static conv:UiConverters.StatusBorder}}">
+                          <TextBlock Text="{Binding Status}" FontSize="10.5"
+                                     Foreground="{Binding Status, Converter={x:Static conv:UiConverters.StatusForeground}}" />
+                        </Border>
+                        <TextBlock Grid.Column="2" Text="{Binding ZoneCount}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="3" Text="{Binding LastSyncedAt, StringFormat='{}{0:dd MMM HH:mm}', TargetNullValue='Never'}"
+                                   Foreground="{StaticResource TextMutedBrush}" FontSize="11" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+
+          <Border Padding="20" IsVisible="{Binding Accounts.Count, Converter={x:Static conv:UiConverters.IntZeroToBool}}">
+            <StackPanel Spacing="10" HorizontalAlignment="Center">
+              <TextBlock Text="No Cloudflare API Token added yet." Foreground="{StaticResource TextSecondaryBrush}"
+                         HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" />
+              <Button Classes="btn btn-primary btn-sm" Content="+ Add First API Token"
+                      Command="{Binding OpenAddAccountModalCommand}" HorizontalAlignment="Center" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </Border>
+
+      <!-- Recent Activity -->
+      <Border Grid.Column="2" Classes="card" ClipToBounds="True">
+        <StackPanel Spacing="12">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+            <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+              <ctrl:HugeIcon IconName="activity" Width="14" Height="14" Foreground="{StaticResource AccentBrush}" />
+              <TextBlock Text="Recent Activity" Classes="card-title" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+            <Button Grid.Column="1" Classes="btn btn-sm" Content="Live Logs"
+                    Command="{Binding NavigateRouteNameCommand}" CommandParameter="Logs" />
+          </Grid>
+
+          <Border Classes="table-wrap" IsVisible="{Binding RecentLogs.Count, Converter={x:Static conv:UiConverters.IntPositiveToBool}}">
+            <StackPanel>
+              <Border Classes="table-header">
+                <Grid ColumnDefinitions="60,42,48,*" ColumnSpacing="8">
+                  <TextBlock Text="TIME" Classes="th" />
+                  <TextBlock Grid.Column="1" Text="LEVEL" Classes="th" />
+                  <TextBlock Grid.Column="2" Text="SOURCE" Classes="th" />
+                  <TextBlock Grid.Column="3" Text="MESSAGE" Classes="th" />
+                </Grid>
+              </Border>
+              <ItemsControl ItemsSource="{Binding RecentLogs}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border Classes="table-row">
+                      <Grid ColumnDefinitions="60,42,48,*" ColumnSpacing="8">
+                        <TextBlock Text="{Binding TimestampText}" FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding LevelTag}" FontSize="10.5" FontWeight="SemiBold"
+                                   Foreground="{Binding Level, Converter={x:Static conv:UiConverters.LogLevelBrush}}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="2" Text="{Binding Source}" FontSize="10.5" Foreground="{StaticResource TextSecondaryBrush}"
+                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="3" Text="{Binding Message}" FontSize="11" TextTrimming="CharacterEllipsis"
+                                   ToolTip.Tip="{Binding Message}" VerticalAlignment="Center" />
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </Border>
+    </Grid>
+  </StackPanel>
+</UserControl>

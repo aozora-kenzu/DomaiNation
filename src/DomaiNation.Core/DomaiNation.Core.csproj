@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <Version>1.0.0</Version>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <Authors>Aozora Kenzu</Authors>
+    <Company>AKZ Team</Company>
+    <Product>DomaiNation</Product>
+    <Copyright>Copyright (c) 2026 Aozora Kenzu / AKZ Team</Copyright>
+    <PackageProjectUrl>https://github.com/aozora-kenzu/DomaiNation</PackageProjectUrl>
+    <Description>Core services and models for DomaiNation Portable Cloudflare Multi-Account Manager.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.0" />
+  </ItemGroup>
+
+</Project>

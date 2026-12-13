@@ -1,0 +1,85 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctrl="using:DomaiNation.App.Controls"
+             x:Class="DomaiNation.App.Views.Pages.DomainCachingPageView">
+
+  <StackPanel Spacing="14">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+      <StackPanel Spacing="3">
+        <WrapPanel Orientation="Horizontal">
+          <TextBlock Text="Caching &amp; Purge — " Classes="page-title" />
+          <TextBlock Text="{Binding ActiveZone.Name}" Classes="page-title" Foreground="{StaticResource AccentBrush}" />
+        </WrapPanel>
+        <TextBlock Text="Clear Cloudflare edge cache globally or by specific URLs, and toggle Development Mode." Classes="page-subtitle" />
+      </StackPanel>
+      <Button Grid.Column="1" Classes="btn" Command="{Binding LoadActiveZoneCachingCommand}" VerticalAlignment="Top">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <ctrl:HugeIcon IconName="refresh" Width="13" Height="13" />
+          <TextBlock Text="Refresh" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+    </Grid>
+
+    <!-- Dev Mode Active Banner -->
+    <Border Classes="banner-warning" IsVisible="{Binding ActiveCachingSettings.DevelopmentMode, FallbackValue=False}">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <ctrl:HugeIcon IconName="alert-triangle" Width="15" Height="15" Foreground="{StaticResource WarningTextBrush}" />
+          <TextBlock Foreground="{StaticResource WarningTextBrush}" FontWeight="SemiBold" TextWrapping="Wrap"><Run Text="Development Mode is ACTIVE — Cache bypassed (" /><Run Text="{Binding ActiveCachingSettings.MinutesRemaining, FallbackValue=0}" /><Run Text=" min remaining)" /></TextBlock>
+        </StackPanel>
+        <Button Grid.Column="1" Classes="btn btn-sm btn-warning" Content="Turn Off"
+                Command="{Binding SetDevelopmentModeCommand}" CommandParameter="{x:False}" VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+
+    <Grid ColumnDefinitions="*,14,*">
+      <Border Grid.Column="0" Classes="card">
+        <StackPanel Spacing="10">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+            <TextBlock Text="Development Mode" Classes="card-title" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+              <Button Classes="btn btn-sm btn-warning" Content="Enable (3h)"
+                      Command="{Binding SetDevelopmentModeCommand}" CommandParameter="{x:True}" />
+              <Button Classes="btn btn-sm" Content="Disable"
+                      Command="{Binding SetDevelopmentModeCommand}" CommandParameter="{x:False}" />
+            </StackPanel>
+          </Grid>
+          <TextBlock Text="Temporarily bypass Cloudflare edge caching so changes to static files on your origin are visible immediately. Automatically turns off after 3 hours."
+                     Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+
+      <Border Grid.Column="2" Classes="card">
+        <StackPanel Spacing="10">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+            <TextBlock Text="Purge Everything" Classes="card-title" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            <Button Grid.Column="1" Classes="btn btn-danger" Content="Purge Everything"
+                    Command="{Binding RequestPurgeEverythingCommand}" />
+          </Grid>
+          <TextBlock Text="Immediately evict all cached resources across Cloudflare's global edge network. May temporarily increase requests to your origin server."
+                     Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- Purge by Custom URLs -->
+    <Border Classes="card">
+      <StackPanel Spacing="10">
+        <TextBlock Text="Purge by Custom URLs" Classes="card-title" />
+        <TextBlock Text="Enter up to 30 full URLs (one per line) to purge individual assets without clearing the entire zone cache."
+                   Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />
+        <TextBox AcceptsReturn="True" TextWrapping="Wrap" Height="130" VerticalContentAlignment="Top"
+                 PlaceholderText="https://example.com/assets/app.css&#x0a;https://example.com/assets/bundle.js"
+                 Text="{Binding PurgeCustomUrlsText}" />
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+          <Button Classes="btn btn-primary" Command="{Binding PurgeCustomUrlsCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <ctrl:HugeIcon IconName="bolt" Width="13" Height="13" />
+              <TextBlock Text="Purge Listed URLs" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

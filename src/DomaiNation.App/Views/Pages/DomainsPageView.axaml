@@ -1,0 +1,134 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctrl="using:DomaiNation.App.Controls"
+             xmlns:conv="using:DomaiNation.App.Converters"
+             x:Class="DomaiNation.App.Views.Pages.DomainsPageView">
+
+  <StackPanel Spacing="14">
+    <!-- Page Header -->
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+      <StackPanel Spacing="3">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <TextBlock Text="All Domains" Classes="page-title" />
+          <Border Classes="badge badge-info">
+            <TextBlock Text="{Binding AllZones.Count}" FontSize="11" Foreground="{StaticResource AccentTextBrush}" />
+          </Border>
+        </StackPanel>
+        <TextBlock Text="Unified domain inventory across all connected Cloudflare accounts." Classes="page-subtitle" />
+      </StackPanel>
+
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+        <Button Classes="btn" Command="{Binding SyncAllZonesCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <ctrl:HugeIcon IconName="refresh" Width="13" Height="13" />
+            <TextBlock Text="Sync All" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Classes="btn btn-primary" Command="{Binding OpenAddDomainModalCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <ctrl:HugeIcon IconName="plus" Width="13" Height="13" />
+            <TextBlock Text="Add Domain" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+    </Grid>
+
+    <!-- Empty Accounts Hint Banner -->
+    <Border Classes="banner-info" IsVisible="{Binding Accounts.Count, Converter={x:Static conv:UiConverters.IntZeroToBool}}">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <TextBlock Text="No Cloudflare accounts configured yet. Add an API Token to sync and manage your domains."
+                   Foreground="{StaticResource AccentTextBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+        <Button Grid.Column="1" Classes="btn btn-sm btn-primary" Content="Cloudflare Accounts"
+                Command="{Binding NavigateRouteNameCommand}" CommandParameter="Accounts" VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+
+    <!-- Filter Toolbar -->
+    <WrapPanel Orientation="Horizontal">
+      <TextBox Width="260" Margin="0,0,8,6" PlaceholderText="Search domain, account, or Zone ID..."
+               Text="{Binding DomainsSearchQuery}" />
+      <ComboBox Width="190" Margin="0,0,8,6" ItemsSource="{Binding AccountSwitcherItems}"
+                SelectedItem="{Binding DomainsAccountFilter}" />
+      <ComboBox Width="135" Margin="0,0,0,6" ItemsSource="{Binding DomainStatusFilters}"
+                SelectedItem="{Binding DomainsStatusFilter}" />
+    </WrapPanel>
+
+    <!-- Domains Compact Table -->
+    <Border Classes="table-wrap">
+      <StackPanel>
+        <Border Classes="table-header">
+          <Grid ColumnDefinitions="*,145,88,100,76,76" ColumnSpacing="10">
+              <TextBlock Text="DOMAIN" Classes="th" />
+              <TextBlock Grid.Column="1" Text="ACCOUNT" Classes="th" />
+              <TextBlock Grid.Column="2" Text="STATUS" Classes="th" />
+              <TextBlock Grid.Column="3" Text="PLAN" Classes="th" />
+              <TextBlock Grid.Column="4" Text="SSL" Classes="th" />
+              <TextBlock Grid.Column="5" Text="ACTIONS" Classes="th" HorizontalAlignment="Right" />
+            </Grid>
+          </Border>
+
+          <ItemsControl ItemsSource="{Binding FilteredDomains}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Border Classes="table-row">
+                  <Grid ColumnDefinitions="*,145,88,100,76,76" ColumnSpacing="10">
+                    <Grid ColumnDefinitions="Auto,Auto" ColumnSpacing="6" VerticalAlignment="Center" ClipToBounds="True">
+                      <Button Classes="btn btn-ghost btn-sm" Padding="0" HorizontalAlignment="Left"
+                              Command="{Binding $parent[Window].DataContext.OpenZoneSummaryCommand}"
+                              CommandParameter="{Binding}">
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"
+                                   TextTrimming="CharacterEllipsis" />
+                      </Button>
+                      <Border Grid.Column="1" Classes="badge badge-warning" IsVisible="{Binding IsDevelopmentMode}">
+                        <TextBlock Text="DEV" FontSize="9.5" Foreground="{StaticResource WarningTextBrush}" />
+                      </Border>
+                    </Grid>
+
+                    <Border Grid.Column="1" Classes="badge badge-neutral" HorizontalAlignment="Left">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Border Width="7" Height="7" CornerRadius="99"
+                                Background="{Binding AccountBadgeColor, Converter={x:Static conv:UiConverters.HexToBrush}}" />
+                        <TextBlock Text="{Binding AccountLabel}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"
+                                   TextTrimming="CharacterEllipsis" MaxWidth="115" />
+                      </StackPanel>
+                    </Border>
+
+                    <Border Grid.Column="2" Classes="badge" HorizontalAlignment="Left"
+                            Background="{Binding Status, Converter={x:Static conv:UiConverters.StatusBackground}}"
+                            BorderBrush="{Binding Status, Converter={x:Static conv:UiConverters.StatusBorder}}">
+                      <TextBlock Text="{Binding Status}" FontSize="10.5"
+                                 Foreground="{Binding Status, Converter={x:Static conv:UiConverters.StatusForeground}}" />
+                    </Border>
+
+                    <TextBlock Grid.Column="3" Text="{Binding PlanName}" Foreground="{StaticResource TextSecondaryBrush}"
+                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+
+                    <TextBlock Grid.Column="4" Text="{Binding SslMode}" Foreground="{StaticResource TextMutedBrush}"
+                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+
+                    <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="5" HorizontalAlignment="Right" VerticalAlignment="Center">
+                      <Button Classes="btn btn-icon-sm" ToolTip.Tip="Manage DNS records"
+                              Command="{Binding $parent[Window].DataContext.OpenZoneDnsCommand}"
+                              CommandParameter="{Binding}">
+                        <ctrl:HugeIcon IconName="server" Width="13" Height="13" />
+                      </Button>
+                      <Button Classes="btn btn-icon-sm btn-primary" ToolTip.Tip="Open domain summary"
+                              Command="{Binding $parent[Window].DataContext.OpenZoneSummaryCommand}"
+                              CommandParameter="{Binding}">
+                        <ctrl:HugeIcon IconName="arrow-up-right" Width="13" Height="13" />
+                      </Button>
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <Border Padding="32" IsVisible="{Binding FilteredDomains.Count, Converter={x:Static conv:UiConverters.IntZeroToBool}}">
+            <TextBlock Text="No matching domains found. Click 'Sync All' to refresh from Cloudflare."
+                       Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center" TextWrapping="Wrap" />
+          </Border>
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

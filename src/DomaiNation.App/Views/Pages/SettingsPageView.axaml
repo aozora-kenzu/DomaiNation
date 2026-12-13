@@ -1,0 +1,156 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctrl="using:DomaiNation.App.Controls"
+             x:Class="DomaiNation.App.Views.Pages.SettingsPageView">
+
+  <StackPanel Spacing="14">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+      <StackPanel Spacing="3">
+        <TextBlock Text="Portable Settings &amp; About" Classes="page-title" />
+        <TextBlock Text="Configure local portable storage, cloudflared binary detection, auto-refresh, and SHA-256 verified self-updates."
+                   Classes="page-subtitle" />
+      </StackPanel>
+      <Button Grid.Column="1" Classes="btn btn-primary" Command="{Binding SaveSettingsCommand}" VerticalAlignment="Top">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <ctrl:HugeIcon IconName="check" Width="13" Height="13" />
+          <TextBlock Text="Save Settings" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+    </Grid>
+
+    <Grid ColumnDefinitions="*,14,*">
+      <StackPanel Grid.Column="0" Spacing="14">
+        <Border Classes="card">
+          <StackPanel Spacing="10">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <TextBlock Text="Portable Data Directory (./data)" Classes="card-title" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+              <Button Grid.Column="1" Classes="btn btn-sm" Command="{Binding OpenDataFolderCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <ctrl:HugeIcon IconName="folder" Width="12" Height="12" />
+                  <TextBlock Text="Open Folder" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </Grid>
+            <Border Background="{StaticResource BgInputBrush}" BorderBrush="{StaticResource BorderBrush}"
+                    BorderThickness="1" CornerRadius="4" Padding="10,7">
+              <TextBlock Text="{Binding PortableDataDirectory}" FontSize="11.5" TextWrapping="Wrap" />
+            </Border>
+            <TextBlock Text="All encrypted accounts, zone cache, window state, exports, and logs are stored strictly inside ./data next to DomaiNation.exe (Zero Registry / Zero %AppData%)."
+                       FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="10">
+            <TextBlock Text="Local cloudflared.exe Runner" Classes="card-title" />
+            <TextBlock Text="Custom cloudflared.exe Path (leave empty for auto-detect in ./data/bin or PATH)" Classes="form-label" TextWrapping="Wrap" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBox Text="{Binding Settings.CloudflaredPath}" PlaceholderText="./data/bin/cloudflared.exe" />
+              <Button Grid.Column="1" Classes="btn" Content="Browse..." Command="{Binding BrowseCloudflaredPathCommand}" />
+            </Grid>
+            <TextBlock FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"><Run Text="Detected: " /><Run Text="{Binding DetectedCloudflaredPath}" Foreground="{StaticResource AccentTextBrush}" /></TextBlock>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="12">
+            <TextBlock Text="Sync &amp; Update Preferences" Classes="card-title" />
+
+            <Grid ColumnDefinitions="*,96" ColumnSpacing="12">
+              <StackPanel Spacing="2">
+                <TextBlock Text="Auto-Refresh Interval (seconds)" FontWeight="SemiBold" FontSize="12" TextWrapping="Wrap" />
+                <TextBlock Text="0 disables periodic background sync (minimum 30s when enabled)." FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
+              </StackPanel>
+              <TextBox Grid.Column="1" Text="{Binding Settings.AutoRefreshIntervalSeconds}" VerticalAlignment="Center" />
+            </Grid>
+
+            <Border Height="1" Background="{StaticResource BorderBrush}" />
+
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <StackPanel Spacing="2">
+                <TextBlock Text="Check GitHub Updates on Startup" FontWeight="SemiBold" FontSize="12" TextWrapping="Wrap" />
+                <TextBlock Text="Silently checks aozora-kenzu/DomaiNation releases on launch." FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
+              </StackPanel>
+              <ToggleSwitch Grid.Column="1" IsChecked="{Binding Settings.CheckUpdatesOnStartup}" />
+            </Grid>
+
+            <Border Height="1" Background="{StaticResource BorderBrush}" />
+
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <StackPanel Spacing="2">
+                <TextBlock Text="Auto-Sync Zones on Startup" FontWeight="SemiBold" FontSize="12" TextWrapping="Wrap" />
+                <TextBlock Text="Refresh zones from Cloudflare automatically after opening." FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
+              </StackPanel>
+              <ToggleSwitch Grid.Column="1" IsChecked="{Binding Settings.AutoSyncOnStartup}" />
+            </Grid>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+
+      <StackPanel Grid.Column="2" Spacing="14">
+        <Border Classes="card">
+          <StackPanel Spacing="12">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <TextBlock Text="SHA-256 Verified Self-Updater" Classes="card-title" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+              <Border Grid.Column="1" Classes="badge badge-info">
+                <TextBlock FontSize="11" Foreground="{StaticResource AccentTextBrush}"><Run Text="v" /><Run Text="{Binding AppVersion}" /></TextBlock>
+              </Border>
+            </Grid>
+            <TextBlock Text="Checks the latest GitHub Release from aozora-kenzu/DomaiNation, verifies the downloaded binary against its .sha256 checksum, and restarts seamlessly."
+                       FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" />
+            <WrapPanel Orientation="Horizontal">
+              <Button Classes="btn btn-primary" Margin="0,0,8,6" Command="{Binding CheckForUpdatesCommand}" CommandParameter="{x:False}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <ctrl:HugeIcon IconName="download" Width="13" Height="13" />
+                  <TextBlock Text="Check for Updates Now" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Classes="btn btn-warning" Margin="0,0,0,6" IsVisible="{Binding HasUpdateAvailable}"
+                      Content="{Binding UpdateBadgeText}" Command="{Binding OpenUpdateModalCommand}" />
+            </WrapPanel>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="10">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Image Source="avares://DomaiNation/Assets/appicon.png" Width="38" Height="38" />
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock FontSize="16" FontWeight="Bold"><Run Text="Domai" Foreground="{StaticResource TextPrimaryBrush}" /><Run Text="Nation" Foreground="{StaticResource BrandRedBrush}" /></TextBlock>
+                <TextBlock FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"><Run Text="Portable Edition v" /><Run Text="{Binding AppVersion}" /><Run Text=" · .NET 10 + Avalonia UI 12 (Zero WebView2)" /></TextBlock>
+              </StackPanel>
+            </StackPanel>
+
+            <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,4" />
+
+            <Grid ColumnDefinitions="108,*" ColumnSpacing="8" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+              <TextBlock Grid.Row="0" Text="Developer" Foreground="{StaticResource TextMutedBrush}" FontSize="11.5" Margin="0,3" />
+              <TextBlock Grid.Row="0" Grid.Column="1" Text="Aozora Kenzu" FontWeight="SemiBold" FontSize="11.5" Margin="0,3" />
+
+              <TextBlock Grid.Row="1" Text="Organization" Foreground="{StaticResource TextMutedBrush}" FontSize="11.5" Margin="0,3" />
+              <TextBlock Grid.Row="1" Grid.Column="1" Text="AKZ Team" FontWeight="SemiBold" FontSize="11.5" Margin="0,3" />
+
+              <TextBlock Grid.Row="2" Text="Email" Foreground="{StaticResource TextMutedBrush}" FontSize="11.5" Margin="0,3" />
+              <TextBlock Grid.Row="2" Grid.Column="1" Text="aozora@botsec.dev" Foreground="{StaticResource AccentTextBrush}" FontSize="11.5" Margin="0,3" />
+
+              <TextBlock Grid.Row="3" Text="Website" Foreground="{StaticResource TextMutedBrush}" FontSize="11.5" Margin="0,3" />
+              <TextBlock Grid.Row="3" Grid.Column="1" Text="https://botsec.dev" Foreground="{StaticResource AccentTextBrush}" FontSize="11.5" Margin="0,3" />
+
+              <TextBlock Grid.Row="4" Text="License" Foreground="{StaticResource TextMutedBrush}" FontSize="11.5" Margin="0,3" />
+              <TextBlock Grid.Row="4" Grid.Column="1" Text="MIT License (Copyright © 2026 Aozora Kenzu / AKZ Team)" FontSize="11.5" TextWrapping="Wrap" Margin="0,3" />
+            </Grid>
+
+            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,6,0,0">
+              <Button Classes="btn btn-sm" Content="GitHub"
+                      Command="{Binding OpenExternalUrlCommand}" CommandParameter="https://github.com/aozora-kenzu/DomaiNation" />
+              <Button Classes="btn btn-sm" Content="Website"
+                      Command="{Binding OpenExternalUrlCommand}" CommandParameter="https://botsec.dev" />
+              <Button Classes="btn btn-sm" Content="Telegram"
+                      Command="{Binding OpenExternalUrlCommand}" CommandParameter="https://t.me/AozoraKZ" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </Grid>
+  </StackPanel>
+</UserControl>

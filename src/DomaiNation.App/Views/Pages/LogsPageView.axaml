@@ -1,0 +1,87 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctrl="using:DomaiNation.App.Controls"
+             xmlns:conv="using:DomaiNation.App.Converters"
+             x:Class="DomaiNation.App.Views.Pages.LogsPageView">
+
+  <StackPanel Spacing="14">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+      <StackPanel Spacing="3">
+        <TextBlock Text="Live Logs &amp; Audit Trail" Classes="page-title" />
+        <TextBlock Text="Searchable real-time stream of Cloudflare API calls (tokens auto-masked), sync jobs, and local cloudflared output."
+                   Classes="page-subtitle" />
+      </StackPanel>
+
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+        <Button Classes="btn" Command="{Binding ExportLogsCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <ctrl:HugeIcon IconName="download" Width="13" Height="13" />
+            <TextBlock Text="Export .log" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Classes="btn btn-danger" Command="{Binding ClearLogsCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <ctrl:HugeIcon IconName="trash" Width="13" Height="13" />
+            <TextBlock Text="Clear" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+    </Grid>
+
+    <!-- Search + Level Pills -->
+    <WrapPanel Orientation="Horizontal">
+      <TextBox Width="260" Height="30" Margin="0,0,10,4" VerticalAlignment="Center"
+               PlaceholderText="Search log message or source..."
+               Text="{Binding LogSearchQuery}" />
+      <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,0,4" VerticalAlignment="Center">
+        <Button Classes="pill" Content="ALL" Command="{Binding SetLogLevelFilterCommand}" CommandParameter="ALL"
+                Classes.active="{Binding LogLevelFilter, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=ALL}" />
+        <Button Classes="pill" Content="INFO" Command="{Binding SetLogLevelFilterCommand}" CommandParameter="INFO"
+                Classes.active="{Binding LogLevelFilter, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=INFO}" />
+        <Button Classes="pill" Content="OK" Command="{Binding SetLogLevelFilterCommand}" CommandParameter="OK"
+                Classes.active="{Binding LogLevelFilter, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=OK}" />
+        <Button Classes="pill" Content="WARN" Command="{Binding SetLogLevelFilterCommand}" CommandParameter="WARN"
+                Classes.active="{Binding LogLevelFilter, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=WARN}" />
+        <Button Classes="pill" Content="ERROR" Command="{Binding SetLogLevelFilterCommand}" CommandParameter="ERROR"
+                Classes.active="{Binding LogLevelFilter, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=ERROR}" />
+        <Button Classes="pill" Content="CMD" Command="{Binding SetLogLevelFilterCommand}" CommandParameter="CMD"
+                Classes.active="{Binding LogLevelFilter, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=CMD}" />
+      </StackPanel>
+    </WrapPanel>
+
+    <Border Background="{StaticResource BgInputBrush}" BorderBrush="{StaticResource BorderBrush}"
+            BorderThickness="1" CornerRadius="6" Padding="0">
+      <StackPanel>
+        <Border Classes="table-header">
+          <Grid ColumnDefinitions="72,56,92,*" ColumnSpacing="10">
+            <TextBlock Text="TIME" Classes="th" />
+            <TextBlock Grid.Column="1" Text="LEVEL" Classes="th" />
+            <TextBlock Grid.Column="2" Text="SOURCE" Classes="th" />
+            <TextBlock Grid.Column="3" Text="MESSAGE" Classes="th" />
+          </Grid>
+        </Border>
+
+        <ItemsControl ItemsSource="{Binding FilteredLogs}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Border Classes="table-row" Padding="12,6">
+                <Grid ColumnDefinitions="72,56,92,*" ColumnSpacing="10">
+                  <TextBlock Text="{Binding TimestampText}" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                  <TextBlock Grid.Column="1" Text="{Binding LevelTag}" FontSize="11" FontWeight="SemiBold"
+                             Foreground="{Binding Level, Converter={x:Static conv:UiConverters.LogLevelBrush}}" />
+                  <TextBlock Grid.Column="2" Text="{Binding Source}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"
+                             TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Column="3" Text="{Binding Message}" FontSize="11.5" TextWrapping="Wrap" />
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <Border Padding="28" IsVisible="{Binding FilteredLogs.Count, Converter={x:Static conv:UiConverters.IntZeroToBool}}">
+          <TextBlock Text="No log entries match the active filter." Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center" />
+        </Border>
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

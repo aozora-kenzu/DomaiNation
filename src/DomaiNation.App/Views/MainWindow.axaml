@@ -1,0 +1,706 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ctrl="using:DomaiNation.App.Controls"
+        xmlns:conv="using:DomaiNation.App.Converters"
+        xmlns:views="using:DomaiNation.App.Views"
+        xmlns:pages="using:DomaiNation.App.Views.Pages"
+        x:Class="DomaiNation.App.Views.MainWindow"
+        x:Name="RootWindow"
+        Title="DomaiNation — Portable Cloudflare Manager"
+        Icon="avares://DomaiNation/Assets/icon.ico"
+        Width="1360"
+        Height="840"
+        MinWidth="1020"
+        MinHeight="640"
+        WindowDecorations="BorderOnly"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaTitleBarHeightHint="-1"
+        Background="{StaticResource BgBaseBrush}"
+        Foreground="{StaticResource TextPrimaryBrush}">
+
+  <Grid RowDefinitions="*,26">
+    <!-- ==================== MAIN APP SHELL (SIDEBAR + RIGHT WORKSPACE) ==================== -->
+    <Grid Grid.Row="0" ColumnDefinitions="Auto,*">
+
+      <!-- ==================== KOLOM 0: COLLAPSIBLE TREE SIDEBAR (248px / 58px) ==================== -->
+      <Border Grid.Column="0"
+              Name="SidebarBorder"
+              Width="248"
+              Background="{StaticResource BgElevatedBrush}"
+              BorderBrush="{StaticResource BorderBrush}"
+              BorderThickness="0,0,1,0">
+        <Grid RowDefinitions="48,*,Auto">
+
+          <!-- Sidebar Brand Header (48px, drag-able) -->
+          <Border Grid.Row="0" Name="SidebarDragArea" Padding="12,0"
+                  BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1"
+                  Background="Transparent" PointerPressed="OnTitleBarPointerPressed">
+            <Button Classes="btn btn-ghost" Padding="0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                    Command="{Binding NavigateRouteNameCommand}" CommandParameter="Overview"
+                    ToolTip.Tip="DomaiNation by AKZ Team">
+              <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
+                <Border CornerRadius="6" ClipToBounds="True" Width="28" Height="28">
+                  <Image Source="avares://DomaiNation/Assets/appicon.png" Width="28" Height="28" />
+                </Border>
+                <StackPanel IsVisible="{Binding !SidebarCollapsed}" VerticalAlignment="Center" Spacing="1">
+                  <TextBlock FontSize="13.5" FontWeight="Bold" LineHeight="15"><Run Text="Domai" Foreground="{StaticResource TextPrimaryBrush}" /><Run Text="Nation" Foreground="{StaticResource BrandRedBrush}" /></TextBlock>
+                  <TextBlock FontSize="9.5" LineHeight="11"><Run Text="by " Foreground="{StaticResource TextMutedBrush}" /><Run Text="AKZ Team" Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold" /></TextBlock>
+                </StackPanel>
+              </StackPanel>
+            </Button>
+          </Border>
+
+          <!-- Sidebar Tree Scroll Area -->
+          <ScrollViewer Grid.Row="1" Padding="6,8">
+            <StackPanel Spacing="10">
+
+              <!-- GROUP 1: WORKSPACE -->
+              <StackPanel Spacing="2">
+                <Button Classes="tree-header" IsVisible="{Binding !SidebarCollapsed}"
+                        Command="{Binding ToggleTreeGroupCommand}" CommandParameter="workspace">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <ctrl:HugeIcon IconName="chevron-down" Width="12" Height="12" IsVisible="{Binding TreeWorkspaceExpanded}" />
+                    <ctrl:HugeIcon IconName="chevron-right" Width="12" Height="12" IsVisible="{Binding !TreeWorkspaceExpanded}" />
+                    <TextBlock Text="WORKSPACE" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+
+                <StackPanel Spacing="2" IsVisible="{Binding TreeWorkspaceExpanded}">
+                  <Button Classes="nav-item"
+                          Classes.active="{Binding CurrentRoute, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=Overview}"
+                          Command="{Binding NavigateRouteNameCommand}" CommandParameter="Overview"
+                          ToolTip.Tip="Overview">
+                    <StackPanel Orientation="Horizontal" Spacing="9">
+                      <ctrl:HugeIcon IconName="layout-dashboard" Width="15" Height="15" />
+                      <TextBlock Text="Overview" IsVisible="{Binding !SidebarCollapsed}" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+
+                  <Button Classes="nav-item"
+                          Classes.active="{Binding CurrentRoute, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=Domains}"
+                          Command="{Binding NavigateRouteNameCommand}" CommandParameter="Domains"
+                          ToolTip.Tip="All Domains">
+                    <StackPanel Orientation="Horizontal" Spacing="9">
+                      <ctrl:HugeIcon IconName="world" Width="15" Height="15" />
+                      <TextBlock Text="All Domains" IsVisible="{Binding !SidebarCollapsed}" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+
+                  <Button Classes="nav-item"
+                          Classes.active="{Binding CurrentRoute, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=ZeroTrust}"
+                          Command="{Binding NavigateRouteNameCommand}" CommandParameter="ZeroTrust"
+                          ToolTip.Tip="Zero Trust &amp; Tunnels">
+                    <StackPanel Orientation="Horizontal" Spacing="9">
+                      <ctrl:HugeIcon IconName="route" Width="15" Height="15" />
+                      <TextBlock Text="Zero Trust" IsVisible="{Binding !SidebarCollapsed}" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                </StackPanel>
+              </StackPanel>
+
+              <!-- GROUP 2: ACTIVE DOMAIN -->
+              <StackPanel Spacing="3">
+                <Button Classes="tree-header" IsVisible="{Binding !SidebarCollapsed}"
+                        Command="{Binding ToggleTreeGroupCommand}" CommandParameter="activeDomain">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <ctrl:HugeIcon IconName="chevron-down" Width="12" Height="12" IsVisible="{Binding TreeActiveDomainExpanded}" />
+                    <ctrl:HugeIcon IconName="chevron-right" Width="12" Height="12" IsVisible="{Binding !TreeActiveDomainExpanded}" />
+                    <TextBlock Text="ACTIVE DOMAIN" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+
+                <!-- Domain Sub-Menu Items -->
+                <StackPanel Spacing="2" IsVisible="{Binding TreeActiveDomainExpanded}">
+                  <Button Classes="nav-item"
+                          Classes.active="{Binding CurrentRoute, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=DomainSummary}"
+                          Command="{Binding NavigateRouteNameCommand}" CommandParameter="DomainSummary"
+                          ToolTip.Tip="Domain Summary">
+                    <StackPanel Orientation="Horizontal" Spacing="9">
+                      <ctrl:HugeIcon IconName="info-circle" Width="15" Height="15" />
+                      <TextBlock Text="Summary" IsVisible="{Binding !SidebarCollapsed}" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+
+                  <Button Classes="nav-item"
+                          Classes.active="{Binding CurrentRoute, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=DomainDns}"
+                          Command="{Binding NavigateRouteNameCommand}" CommandParameter="DomainDns"
+                          ToolTip.Tip="DNS Records">
+                    <StackPanel Orientation="Horizontal" Spacing="9">
+                      <ctrl:HugeIcon IconName="server" Width="15" Height="15" />
+                      <TextBlock Text="DNS Records" IsVisible="{Binding !SidebarCollapsed}" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+
+                  <Button Classes="nav-item"
+                          Classes.active="{Binding CurrentRoute, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=DomainSsl}"
+                          Command="{Binding NavigateRouteNameCommand}" CommandParameter="DomainSsl"
+                          ToolTip.Tip="SSL / TLS">
+                    <StackPanel Orientation="Horizontal" Spacing="9">
+                      <ctrl:HugeIcon IconName="lock" Width="15" Height="15" />
+                      <TextBlock Text="SSL / TLS" IsVisible="{Binding !SidebarCollapsed}" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+
+                  <Button Classes="nav-item"
+                          Classes.active="{Binding CurrentRoute, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=DomainCaching}"
+                          Command="{Binding NavigateRouteNameCommand}" CommandParameter="DomainCaching"
+                          ToolTip.Tip="Caching &amp; Purge">
+                    <StackPanel Orientation="Horizontal" Spacing="9">
+                      <ctrl:HugeIcon IconName="bolt" Width="15" Height="15" />
+                      <TextBlock Text="Caching &amp; Purge" IsVisible="{Binding !SidebarCollapsed}" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+
+                  <Button Classes="nav-item"
+                          Classes.active="{Binding CurrentRoute, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=DomainSecurity}"
+                          Command="{Binding NavigateRouteNameCommand}" CommandParameter="DomainSecurity"
+                          ToolTip.Tip="Security &amp; WAF">
+                    <StackPanel Orientation="Horizontal" Spacing="9">
+                      <ctrl:HugeIcon IconName="shield" Width="15" Height="15" />
+                      <TextBlock Text="Security &amp; WAF" IsVisible="{Binding !SidebarCollapsed}" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+
+                  <Button Classes="nav-item"
+                          Classes.active="{Binding CurrentRoute, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=DomainRedirects}"
+                          Command="{Binding NavigateRouteNameCommand}" CommandParameter="DomainRedirects"
+                          ToolTip.Tip="Rules &amp; Diagnostics">
+                    <StackPanel Orientation="Horizontal" Spacing="9">
+                      <ctrl:HugeIcon IconName="arrows-exchange" Width="15" Height="15" />
+                      <TextBlock Text="Rules &amp; Diagnostics" IsVisible="{Binding !SidebarCollapsed}" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                </StackPanel>
+              </StackPanel>
+
+              <!-- GROUP 3: ACCOUNTS & SYSTEM -->
+              <StackPanel Spacing="2">
+                <Button Classes="tree-header" IsVisible="{Binding !SidebarCollapsed}"
+                        Command="{Binding ToggleTreeGroupCommand}" CommandParameter="system">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <ctrl:HugeIcon IconName="chevron-down" Width="12" Height="12" IsVisible="{Binding TreeSystemExpanded}" />
+                    <ctrl:HugeIcon IconName="chevron-right" Width="12" Height="12" IsVisible="{Binding !TreeSystemExpanded}" />
+                    <TextBlock Text="ACCOUNTS &amp; SYSTEM" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+
+                <StackPanel Spacing="2" IsVisible="{Binding TreeSystemExpanded}">
+                  <Button Classes="nav-item"
+                          Classes.active="{Binding CurrentRoute, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=Accounts}"
+                          Command="{Binding NavigateRouteNameCommand}" CommandParameter="Accounts"
+                          ToolTip.Tip="Cloudflare Accounts">
+                    <StackPanel Orientation="Horizontal" Spacing="9">
+                      <ctrl:HugeIcon IconName="key" Width="15" Height="15" />
+                      <TextBlock Text="Cloudflare Accounts" IsVisible="{Binding !SidebarCollapsed}" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+
+                  <Button Classes="nav-item"
+                          Classes.active="{Binding CurrentRoute, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=ApiTokenGuide}"
+                          Command="{Binding NavigateRouteNameCommand}" CommandParameter="ApiTokenGuide"
+                          ToolTip.Tip="API Token Guide">
+                    <StackPanel Orientation="Horizontal" Spacing="9">
+                      <ctrl:HugeIcon IconName="book" Width="15" Height="15" />
+                      <TextBlock Text="API Token Guide" IsVisible="{Binding !SidebarCollapsed}" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+
+                  <Button Classes="nav-item"
+                          Classes.active="{Binding CurrentRoute, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=Logs}"
+                          Command="{Binding NavigateRouteNameCommand}" CommandParameter="Logs"
+                          ToolTip.Tip="Live Logs &amp; Audit">
+                    <StackPanel Orientation="Horizontal" Spacing="9">
+                      <ctrl:HugeIcon IconName="terminal-2" Width="15" Height="15" />
+                      <TextBlock Text="Live Logs" IsVisible="{Binding !SidebarCollapsed}" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+
+                  <Button Classes="nav-item"
+                          Classes.active="{Binding CurrentRoute, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=Settings}"
+                          Command="{Binding NavigateRouteNameCommand}" CommandParameter="Settings"
+                          ToolTip.Tip="Settings &amp; About">
+                    <StackPanel Orientation="Horizontal" Spacing="9">
+                      <ctrl:HugeIcon IconName="settings" Width="15" Height="15" />
+                      <TextBlock Text="Settings &amp; About" IsVisible="{Binding !SidebarCollapsed}" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                </StackPanel>
+              </StackPanel>
+
+            </StackPanel>
+          </ScrollViewer>
+
+          <!-- Sidebar Footer -->
+          <Border Grid.Row="2" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="8">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+              <Button Classes="btn btn-ghost" Height="42" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="6,4"
+                      Command="{Binding NavigateRouteNameCommand}" CommandParameter="Accounts"
+                      ToolTip.Tip="Manage Encrypted Cloudflare API Tokens">
+                <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
+                  <Grid Width="30" Height="30">
+                    <Border Width="30" Height="30" CornerRadius="99"
+                            Background="{StaticResource AccentSoftBrush}"
+                            BorderBrush="{StaticResource AccentBorderBrush}" BorderThickness="1">
+                      <ctrl:HugeIcon IconName="shield-check" Width="15" Height="15" Foreground="{StaticResource AccentBrush}" />
+                    </Border>
+                    <Border Width="9" Height="9" CornerRadius="99" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                            BorderBrush="{StaticResource BgElevatedBrush}" BorderThickness="2"
+                            Background="{Binding ConnectionDotColor, Converter={x:Static conv:UiConverters.HexToBrush}}" />
+                  </Grid>
+                  <StackPanel IsVisible="{Binding !SidebarCollapsed}" VerticalAlignment="Center" Spacing="2">
+                    <TextBlock Text="{Binding SelectedGlobalAccount.Label, FallbackValue='All Accounts'}"
+                               FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"
+                               TextTrimming="CharacterEllipsis" MaxWidth="135" />
+                    <TextBlock Text="DPAPI Encrypted" FontSize="10" Foreground="{StaticResource TextMutedBrush}" />
+                  </StackPanel>
+                </StackPanel>
+              </Button>
+
+              <Button Grid.Column="1" Classes="btn btn-ghost btn-icon" IsVisible="{Binding !SidebarCollapsed}"
+                      Command="{Binding NavigateRouteNameCommand}" CommandParameter="Settings"
+                      ToolTip.Tip="Portable Settings">
+                <ctrl:HugeIcon IconName="settings" Width="14" Height="14" />
+              </Button>
+            </Grid>
+          </Border>
+        </Grid>
+      </Border>
+
+      <!-- ==================== KOLOM 1: FULL-WIDTH TOPBAR + (CENTER CONTENT | DOCKED INSPECTOR) ==================== -->
+      <Grid Grid.Column="1" RowDefinitions="48,*" Background="{StaticResource BgBaseBrush}">
+
+        <!-- ROW 0: FULL-WIDTH 48px FRAMELESS TOPBAR (Window Controls selalu tetap di pojok kanan atas) -->
+        <Border Grid.Row="0" Background="{StaticResource BgElevatedBrush}"
+                BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1">
+          <Grid ColumnDefinitions="*,Auto,Auto">
+            <!-- Left: Sidebar Toggle + Breadcrumb + Drag Region -->
+            <Border Grid.Column="0" Background="Transparent" Padding="14,0" ClipToBounds="True"
+                    PointerPressed="OnTitleBarPointerPressed">
+              <Grid ColumnDefinitions="Auto,*" VerticalAlignment="Center">
+                <Button Classes="topbar-toggle" Margin="0,0,10,0"
+                        Command="{Binding ToggleSidebarCommand}" ToolTip.Tip="Toggle Sidebar (Ctrl+B)">
+                  <ctrl:HugeIcon IconName="layout-sidebar-left-collapse" Width="15" Height="15" />
+                </Button>
+
+                <!-- Breadcrumb (tidak pernah menimpa tombol kanan) -->
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" ClipToBounds="True">
+                  <TextBlock Text="{Binding BreadcrumbGroup}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"
+                             IsVisible="{Binding BreadcrumbGroup, Converter={x:Static conv:UiConverters.NotEmptyToBool}}" />
+                  <TextBlock Text="/" FontSize="12" Foreground="{StaticResource TextMutedBrush}"
+                             IsVisible="{Binding BreadcrumbGroup, Converter={x:Static conv:UiConverters.NotEmptyToBool}}" />
+                  <TextBlock Text="{Binding BreadcrumbDomain}" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}"
+                             TextTrimming="CharacterEllipsis" MaxWidth="220"
+                             IsVisible="{Binding BreadcrumbDomain, Converter={x:Static conv:UiConverters.NotEmptyToBool}}" />
+                  <TextBlock Text="/" FontSize="12" Foreground="{StaticResource TextMutedBrush}"
+                             IsVisible="{Binding BreadcrumbDomain, Converter={x:Static conv:UiConverters.NotEmptyToBool}}" />
+                  <TextBlock Text="{Binding BreadcrumbCurrent}" FontSize="12.5" FontWeight="SemiBold"
+                             TextTrimming="CharacterEllipsis" Foreground="{StaticResource TextPrimaryBrush}" />
+                </StackPanel>
+              </Grid>
+            </Border>
+
+            <!-- Middle-Right: Active Account Switcher + Active Domain Picker + Command Palette + Update + Inspector Toggle -->
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="8,0,8,0">
+              <ComboBox Width="152" Height="30" MinHeight="30" Padding="9,3" FontSize="11.5"
+                        ItemsSource="{Binding AccountSwitcherItems}"
+                        SelectedItem="{Binding SelectedGlobalAccount}"
+                        ToolTip.Tip="Switch Active Cloudflare Account" />
+
+              <!-- Active Domain Switcher & Anchored Searchable Popup -->
+              <Panel VerticalAlignment="Center">
+                <Button Name="DomainPickerTrigger"
+                        Classes="domain-picker"
+                        Classes.open="{Binding IsDomainPickerOpen}"
+                        Command="{Binding ToggleDomainPickerCommand}"
+                        ToolTip.Tip="Switch Active Domain">
+                  <Grid ColumnDefinitions="Auto,*,Auto">
+                    <Border Width="7" Height="7" CornerRadius="99" Margin="0,0,7,0" VerticalAlignment="Center"
+                            IsVisible="{Binding HasActiveZone}"
+                            Background="{Binding ActiveZone.AccountBadgeColor, FallbackValue='#4c8bf5', Converter={x:Static conv:UiConverters.HexToBrush}}" />
+                    <ctrl:HugeIcon IconName="world" Width="13" Height="13" Margin="0,0,7,0"
+                                   Foreground="{StaticResource TextMutedBrush}"
+                                   IsVisible="{Binding !HasActiveZone}" />
+
+                    <TextBlock Grid.Column="1" Text="{Binding ActiveZone.Name}" FontSize="11.5" FontWeight="SemiBold"
+                               Foreground="{StaticResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"
+                               VerticalAlignment="Center"
+                               IsVisible="{Binding HasActiveZone}" />
+
+                    <TextBlock Grid.Column="1" Text="Select domain..." FontSize="11.5"
+                               Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center"
+                               IsVisible="{Binding !HasActiveZone}" />
+
+                    <ctrl:HugeIcon Grid.Column="2" IconName="selector" Width="12" Height="12" Margin="6,0,0,0"
+                                   Foreground="{StaticResource TextMutedBrush}" />
+                  </Grid>
+                </Button>
+
+                <Popup Name="DomainPickerPopup"
+                       PlacementTarget="{Binding #DomainPickerTrigger}"
+                       Placement="BottomEdgeAlignedLeft"
+                       VerticalOffset="4"
+                       IsOpen="{Binding IsDomainPickerOpen, Mode=TwoWay}"
+                       IsLightDismissEnabled="True"
+                       WindowManagerAddShadowHint="False">
+                  <Border Width="272"
+                          Margin="0,0,0,10"
+                          Background="{StaticResource BgPanelBrush}"
+                          BorderBrush="{StaticResource BorderStrongBrush}"
+                          BorderThickness="1"
+                          CornerRadius="6"
+                          BoxShadow="0 10 24 0 #99000000">
+                    <Border CornerRadius="5" ClipToBounds="True">
+                      <StackPanel>
+                        <!-- Search header -->
+                        <Border Background="{StaticResource BgElevatedBrush}"
+                                BorderBrush="{StaticResource BorderBrush}"
+                                BorderThickness="0,0,0,1"
+                                Padding="9,7">
+                          <Grid ColumnDefinitions="Auto,*,Auto">
+                            <ctrl:HugeIcon IconName="search" Width="13" Height="13"
+                                           Foreground="{StaticResource TextMutedBrush}"
+                                           Margin="0,0,7,0" VerticalAlignment="Center" />
+                            <TextBox Grid.Column="1" Name="DomainPickerSearchBox"
+                                     Background="Transparent" BorderThickness="0"
+                                     Padding="0" MinHeight="20" FontSize="11.5"
+                                     VerticalContentAlignment="Center"
+                                     PlaceholderText="Search domains or accounts..."
+                                     Text="{Binding DomainPickerQuery}" />
+                            <Button Grid.Column="2" Classes="btn btn-ghost btn-icon"
+                                    Width="20" Height="20"
+                                    IsVisible="{Binding DomainPickerQuery, Converter={x:Static conv:UiConverters.NotEmptyToBool}}"
+                                    Command="{Binding ClearDomainPickerQueryCommand}"
+                                    ToolTip.Tip="Clear search">
+                              <ctrl:HugeIcon IconName="x" Width="11" Height="11" />
+                            </Button>
+                          </Grid>
+                        </Border>
+
+                        <!-- Domain list -->
+                        <ScrollViewer MaxHeight="260" Padding="4" HorizontalScrollBarVisibility="Disabled">
+                          <StackPanel Spacing="2">
+                            <ItemsControl ItemsSource="{Binding FilteredDomainPickerZones}">
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                  <Button Classes="domain-picker-item"
+                                          Command="{Binding #RootWindow.DataContext.SelectZoneFromPickerCommand}"
+                                          CommandParameter="{Binding}">
+                                    <Grid>
+                                      <Border CornerRadius="4"
+                                              Background="{StaticResource AccentSoftBrush}"
+                                              BorderBrush="{StaticResource AccentBorderBrush}"
+                                              BorderThickness="1">
+                                        <Border.IsVisible>
+                                          <MultiBinding Converter="{x:Static conv:UiConverters.StringsEqual}">
+                                            <Binding Path="ZoneId" />
+                                            <Binding Path="#RootWindow.DataContext.ActiveZone.ZoneId" FallbackValue="" />
+                                          </MultiBinding>
+                                        </Border.IsVisible>
+                                      </Border>
+
+                                      <Grid ColumnDefinitions="Auto,*,Auto" Margin="8,5">
+                                        <Border Width="7" Height="7" CornerRadius="99" Margin="0,0,8,0" VerticalAlignment="Center"
+                                                Background="{Binding AccountBadgeColor, Converter={x:Static conv:UiConverters.HexToBrush}}" />
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1" Margin="0,0,6,0">
+                                          <TextBlock Text="{Binding Name}" FontSize="11.5" FontWeight="SemiBold"
+                                                     Foreground="{StaticResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                                          <TextBlock Text="{Binding AccountLabel}" FontSize="9.5"
+                                                     Foreground="{StaticResource TextMutedBrush}" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                          <TextBlock Text="{Binding Status}" FontSize="9.5"
+                                                     Foreground="{Binding Status, Converter={x:Static conv:UiConverters.StatusForeground}}"
+                                                     VerticalAlignment="Center" />
+                                          <ctrl:HugeIcon IconName="check" Width="12" Height="12"
+                                                         Foreground="{StaticResource AccentBrush}"
+                                                         VerticalAlignment="Center">
+                                            <ctrl:HugeIcon.IsVisible>
+                                              <MultiBinding Converter="{x:Static conv:UiConverters.StringsEqual}">
+                                                <Binding Path="ZoneId" />
+                                                <Binding Path="#RootWindow.DataContext.ActiveZone.ZoneId" FallbackValue="" />
+                                              </MultiBinding>
+                                            </ctrl:HugeIcon.IsVisible>
+                                          </ctrl:HugeIcon>
+                                        </StackPanel>
+                                      </Grid>
+                                    </Grid>
+                                  </Button>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <Border Padding="12,16"
+                                    IsVisible="{Binding FilteredDomainPickerZones.Count, Converter={x:Static conv:UiConverters.IntZeroToBool}}">
+                              <TextBlock Text="No matching domains." FontSize="11"
+                                         Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center" />
+                            </Border>
+                          </StackPanel>
+                        </ScrollViewer>
+
+                        <!-- Footer -->
+                        <Border Background="{StaticResource BgElevatedBrush}"
+                                BorderBrush="{StaticResource BorderBrush}"
+                                BorderThickness="0,1,0,0"
+                                Padding="9,6">
+                          <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock FontSize="10" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center">
+                              <Run Text="{Binding FilteredDomainPickerZones.Count}" /><Run Text=" domain(s)" />
+                            </TextBlock>
+                            <Button Grid.Column="1" Classes="btn btn-ghost btn-sm" Height="22" Padding="6,0"
+                                    FontSize="10.5" IsVisible="{Binding HasActiveZone}" Content="Clear Active"
+                                    Foreground="{StaticResource DangerTextBrush}"
+                                    Command="{Binding ClearActiveZoneCommand}" />
+                          </Grid>
+                        </Border>
+                      </StackPanel>
+                    </Border>
+                  </Border>
+                </Popup>
+              </Panel>
+
+              <Button Classes="cmd-trigger" Command="{Binding ToggleCommandPaletteCommand}" ToolTip.Tip="Command Palette (Ctrl+K)">
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                  <ctrl:HugeIcon IconName="search" Width="13" Height="13" VerticalAlignment="Center" />
+                  <TextBlock Text="Search..." FontSize="11.5" VerticalAlignment="Center" />
+                  <Border Classes="kbd">
+                    <TextBlock Text="Ctrl K" FontSize="9.5" LineHeight="12" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                  </Border>
+                </StackPanel>
+              </Button>
+
+              <Button Classes="btn btn-sm btn-warning" IsVisible="{Binding HasUpdateAvailable}"
+                      Content="{Binding UpdateBadgeText}" Command="{Binding OpenUpdateModalCommand}" />
+
+              <Button Classes="topbar-toggle" Command="{Binding ToggleInspectorCommand}" ToolTip.Tip="Toggle Inspector Panel">
+                <ctrl:HugeIcon IconName="layout-sidebar-right-collapse" Width="15" Height="15" />
+              </Button>
+            </StackPanel>
+
+            <!-- Far-Right: Custom Frameless Window Controls (46px x 48px, tidak pernah bergeser) -->
+            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Stretch">
+              <Button Classes="win-ctrl" Click="OnMinimizeClick" ToolTip.Tip="Minimize">
+                <Path Data="M0,5 L10,5" Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.1" Width="10" Height="10" />
+              </Button>
+              <Button Classes="win-ctrl" Click="OnMaximizeRestoreClick" ToolTip.Tip="Maximize / Restore">
+                <Grid Width="10" Height="10">
+                  <Path IsVisible="{Binding !IsMaximized}" Data="M0.5,0.5 L9.5,0.5 L9.5,9.5 L0.5,9.5 Z"
+                        Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.1" />
+                  <Path IsVisible="{Binding IsMaximized}" Data="M0.5,2.5 L7.5,2.5 L7.5,9.5 L0.5,9.5 Z M2.5,2.5 L2.5,0.5 L9.5,0.5 L9.5,7.5 L7.5,7.5"
+                        Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.1" />
+                </Grid>
+              </Button>
+              <Button Classes="win-ctrl win-close" Click="OnCloseClick" ToolTip.Tip="Close">
+                <Path Data="M0.5,0.5 L9.5,9.5 M9.5,0.5 L0.5,9.5" Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.2" Width="10" Height="10" />
+              </Button>
+            </StackPanel>
+          </Grid>
+        </Border>
+
+        <!-- ROW 1: WORKSPACE BODY (Center Content + Collapsible Docked Inspector terpotong di bawah header!) -->
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto">
+
+          <!-- Center Pane: Main Scrollable Content + Progress Strip + Live Log Drawer -->
+          <Grid Grid.Column="0" RowDefinitions="*,Auto,Auto">
+            <ScrollViewer Grid.Row="0" Name="MainPageScroller" Padding="20,18,22,42">
+              <Grid MaxWidth="1360" HorizontalAlignment="Stretch">
+                <pages:OverviewPageView IsVisible="{Binding CurrentRoute, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=Overview}" />
+                <pages:DomainsPageView IsVisible="{Binding CurrentRoute, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=Domains}" />
+                <pages:ZeroTrustPageView IsVisible="{Binding CurrentRoute, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=ZeroTrust}" />
+                <pages:DomainSummaryPageView IsVisible="{Binding CurrentRoute, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=DomainSummary}" />
+                <pages:DomainDnsPageView IsVisible="{Binding CurrentRoute, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=DomainDns}" />
+                <pages:DomainSslPageView IsVisible="{Binding CurrentRoute, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=DomainSsl}" />
+                <pages:DomainCachingPageView IsVisible="{Binding CurrentRoute, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=DomainCaching}" />
+                <pages:DomainSecurityPageView IsVisible="{Binding CurrentRoute, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=DomainSecurity}" />
+                <pages:DomainRedirectsPageView IsVisible="{Binding CurrentRoute, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=DomainRedirects}" />
+                <pages:AccountsPageView IsVisible="{Binding CurrentRoute, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=Accounts}" />
+                <pages:ApiTokenGuidePageView IsVisible="{Binding CurrentRoute, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=ApiTokenGuide}" />
+                <pages:LogsPageView IsVisible="{Binding CurrentRoute, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=Logs}" />
+                <pages:SettingsPageView IsVisible="{Binding CurrentRoute, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=Settings}" />
+              </Grid>
+            </ScrollViewer>
+
+            <!-- Page Loading Spinner Overlay -->
+            <Border Grid.Row="0"
+                    Background="#590d1117"
+                    IsVisible="{Binding IsBusy}"
+                    IsHitTestVisible="False">
+              <Border HorizontalAlignment="Center"
+                      VerticalAlignment="Center"
+                      Background="{StaticResource BgPanelBrush}"
+                      BorderBrush="{StaticResource BorderStrongBrush}"
+                      BorderThickness="1"
+                      CornerRadius="8"
+                      Padding="18,14"
+                      BoxShadow="0 12 32 0 #80000000">
+                <StackPanel Spacing="10" HorizontalAlignment="Center">
+                  <Grid Width="28" Height="28" HorizontalAlignment="Center">
+                    <Ellipse Width="28" Height="28" Stroke="#262c36" StrokeThickness="2.5" />
+                    <Arc Classes="page-spinner"
+                         Width="28" Height="28"
+                         StartAngle="0" SweepAngle="105"
+                         Stroke="{StaticResource AccentBrush}"
+                         StrokeThickness="2.5"
+                         StrokeLineCap="Round">
+                      <Arc.RenderTransform>
+                        <RotateTransform Angle="0" />
+                      </Arc.RenderTransform>
+                    </Arc>
+                  </Grid>
+                  <TextBlock Text="{Binding BusyStatusText}"
+                             FontSize="11"
+                             Foreground="{StaticResource TextSecondaryBrush}"
+                             MaxWidth="260"
+                             TextTrimming="CharacterEllipsis"
+                             HorizontalAlignment="Center"
+                             IsVisible="{Binding BusyStatusText, Converter={x:Static conv:UiConverters.NotEmptyToBool}}" />
+                </StackPanel>
+              </Border>
+            </Border>
+
+            <!-- Optional Progress Strip -->
+            <ProgressBar Grid.Row="1" Height="3" Minimum="0" Maximum="100" Value="{Binding ProgressValue}"
+                         IsVisible="{Binding ShowProgressStrip}"
+                         Foreground="{StaticResource AccentBrush}" Background="{StaticResource BgElevatedBrush}" />
+
+            <!-- Collapsible Bottom Live Log Drawer (30px + 168px) -->
+            <Border Grid.Row="2" IsVisible="{Binding LogDrawerVisible}"
+                    BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0"
+                    Background="{StaticResource BgInputBrush}">
+              <Grid RowDefinitions="30,168">
+                <Border Grid.Row="0" Background="{StaticResource BgElevatedBrush}"
+                        BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="12,0">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                      <ctrl:HugeIcon IconName="terminal-2" Width="13" Height="13" Foreground="{StaticResource AccentBrush}" />
+                      <TextBlock Text="LIVE LOGS" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" />
+                      <TextBlock Text="· API Requests (Masked) &amp; cloudflared Stream" FontSize="10.5" Foreground="{StaticResource TextMutedBrush}"
+                                 TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                      <Button Classes="btn btn-ghost btn-sm" Height="22" Content="Clear" Command="{Binding ClearLogsCommand}" />
+                      <Button Classes="btn btn-ghost btn-icon" Width="22" Height="22" Command="{Binding ToggleLogDrawerCommand}">
+                        <ctrl:HugeIcon IconName="x" Width="12" Height="12" />
+                      </Button>
+                    </StackPanel>
+                  </Grid>
+                </Border>
+
+                <ScrollViewer Grid.Row="1" Padding="10,6">
+                  <ItemsControl ItemsSource="{Binding LiveLogs}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Grid ColumnDefinitions="68,54,78,*" ColumnSpacing="8" Margin="0,1.5">
+                          <TextBlock Text="{Binding TimestampText}" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                          <TextBlock Grid.Column="1" Text="{Binding LevelTag}" FontSize="11" FontWeight="SemiBold"
+                                     Foreground="{Binding Level, Converter={x:Static conv:UiConverters.LogLevelBrush}}" />
+                          <TextBlock Grid.Column="2" Text="{Binding Source}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"
+                                     TextTrimming="CharacterEllipsis" />
+                          <TextBlock Grid.Column="3" Text="{Binding Message}" FontSize="11" TextWrapping="Wrap"
+                                     Foreground="{StaticResource TextPrimaryBrush}" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </ScrollViewer>
+              </Grid>
+            </Border>
+          </Grid>
+
+          <!-- Optional Docked Right Inspector Panel (terpotong tepat di bawah header Topbar) -->
+          <Border Grid.Column="1" Width="328" IsVisible="{Binding InspectorVisible}"
+                  Background="{StaticResource BgElevatedBrush}"
+                  BorderBrush="{StaticResource BorderBrush}" BorderThickness="1,0,0,0">
+            <Grid RowDefinitions="38,*">
+              <Border Grid.Row="0" Padding="14,0" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1"
+                      Background="{StaticResource BgPanelBrush}">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                    <ctrl:HugeIcon IconName="info-circle" Width="13" Height="13" Foreground="{StaticResource AccentBrush}" />
+                    <TextBlock Text="INSPECTOR" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                  </StackPanel>
+                  <Button Grid.Column="1" Classes="btn btn-ghost btn-icon" Width="24" Height="24" Command="{Binding ToggleInspectorCommand}">
+                    <ctrl:HugeIcon IconName="x" Width="13" Height="13" />
+                  </Button>
+                </Grid>
+              </Border>
+
+              <ScrollViewer Grid.Row="1" Padding="14">
+                <StackPanel Spacing="12">
+                  <StackPanel Spacing="4">
+                    <TextBlock Text="{Binding InspectorTitle}" FontSize="13.5" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding InspectorSubtitle}" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" />
+                    <Border Classes="badge" HorizontalAlignment="Left" Margin="0,4,0,0"
+                            IsVisible="{Binding InspectorBadgeText, Converter={x:Static conv:UiConverters.NotEmptyToBool}}"
+                            Background="{Binding InspectorBadgeStatus, Converter={x:Static conv:UiConverters.StatusBackground}}"
+                            BorderBrush="{Binding InspectorBadgeStatus, Converter={x:Static conv:UiConverters.StatusBorder}}">
+                      <TextBlock Text="{Binding InspectorBadgeText}" FontSize="10" FontWeight="SemiBold"
+                                 Foreground="{Binding InspectorBadgeStatus, Converter={x:Static conv:UiConverters.StatusForeground}}" />
+                    </Border>
+                  </StackPanel>
+
+                  <Border Height="1" Background="{StaticResource BorderBrush}" />
+
+                  <ItemsControl ItemsSource="{Binding InspectorFields}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Border Background="{StaticResource BgPanelBrush}" BorderBrush="{StaticResource BorderBrush}"
+                                BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="0,0,0,8">
+                          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <StackPanel Spacing="2">
+                              <TextBlock Text="{Binding Label}" FontSize="9.5" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" />
+                              <TextBlock Text="{Binding Value}" FontSize="11.5" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <Button Grid.Column="1" Classes="btn btn-ghost btn-icon" Width="24" Height="24" VerticalAlignment="Center"
+                                    IsVisible="{Binding CanCopy}" ToolTip.Tip="Copy"
+                                    Command="{Binding $parent[Window].DataContext.CopyTextCommand}"
+                                    CommandParameter="{Binding Value}">
+                              <ctrl:HugeIcon IconName="copy" Width="12" Height="12" />
+                            </Button>
+                          </Grid>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </ScrollViewer>
+            </Grid>
+          </Border>
+        </Grid>
+      </Grid>
+    </Grid>
+
+    <!-- ==================== SLIM 26px BOTTOM ZED STATUSBAR ==================== -->
+    <Border Grid.Row="1" Background="{StaticResource BgElevatedBrush}"
+            BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="12,0">
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <Border Width="7" Height="7" CornerRadius="99"
+                    Background="{Binding ConnectionDotColor, Converter={x:Static conv:UiConverters.HexToBrush}}" />
+            <TextBlock Text="{Binding ConnectionStatusText}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" />
+          </StackPanel>
+
+          <TextBlock Text="|" FontSize="11" Foreground="{StaticResource BorderStrongBrush}" IsVisible="{Binding HasActiveZone}" />
+          <TextBlock Text="{Binding ActiveZone.Name}" FontSize="11" Foreground="{StaticResource AccentTextBrush}" IsVisible="{Binding HasActiveZone}" />
+
+          <TextBlock Text="|" FontSize="11" Foreground="{StaticResource BorderStrongBrush}" />
+          <TextBlock Text="Portable · ./data" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+        </StackPanel>
+
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+          <Button Classes="btn btn-ghost btn-sm" Height="20" Padding="6,0" Command="{Binding ToggleLogDrawerCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <ctrl:HugeIcon IconName="terminal-2" Width="11" Height="11" />
+              <TextBlock Text="Logs" FontSize="11" />
+            </StackPanel>
+          </Button>
+          <TextBlock Text=".NET 10 · Avalonia 12" FontSize="11" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" />
+          <TextBlock FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center"><Run Text="v" /><Run Text="{Binding AppVersion}" /></TextBlock>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- ==================== OVERLAYS: DOMAIN PICKER, COMMAND PALETTE, MODALS, TOASTS ==================== -->
+    <views:ModalOverlaysView Grid.Row="0" Grid.RowSpan="2" />
+  </Grid>
+</Window>

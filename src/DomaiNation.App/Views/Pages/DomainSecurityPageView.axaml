@@ -1,0 +1,158 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctrl="using:DomaiNation.App.Controls"
+             xmlns:conv="using:DomaiNation.App.Converters"
+             x:Class="DomaiNation.App.Views.Pages.DomainSecurityPageView">
+
+  <StackPanel Spacing="14">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+      <StackPanel Spacing="3">
+        <WrapPanel Orientation="Horizontal">
+          <TextBlock Text="Security &amp; WAF — " Classes="page-title" />
+          <TextBlock Text="{Binding ActiveZone.Name}" Classes="page-title" Foreground="{StaticResource AccentBrush}" />
+        </WrapPanel>
+        <TextBlock Text="Control Under Attack Mode, Security Level, Bot Fight Mode, and IP Access Rules." Classes="page-subtitle" />
+      </StackPanel>
+      <Button Grid.Column="1" Classes="btn" Command="{Binding LoadActiveZoneSecurityCommand}" VerticalAlignment="Top">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <ctrl:HugeIcon IconName="refresh" Width="13" Height="13" />
+          <TextBlock Text="Refresh" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+    </Grid>
+
+    <!-- Under Attack Mode Active Banner -->
+    <Border Classes="banner-danger" IsVisible="{Binding ActiveSecuritySettings.UnderAttackMode, FallbackValue=False}">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <ctrl:HugeIcon IconName="shield" Width="15" Height="15" Foreground="{StaticResource DangerTextBrush}" />
+          <TextBlock Text="I'm Under Attack Mode is ACTIVE — visitors receive an interstitial JS challenge."
+                     Foreground="{StaticResource DangerTextBrush}" FontWeight="SemiBold" TextWrapping="Wrap" />
+        </StackPanel>
+        <Button Grid.Column="1" Classes="btn btn-sm btn-danger" Content="Disable UAM"
+                Command="{Binding ToggleUnderAttackModeCommand}" CommandParameter="{x:False}" VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+
+    <Grid ColumnDefinitions="*,14,*">
+      <Border Grid.Column="0" Classes="card">
+        <StackPanel Spacing="12">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+            <TextBlock Text="Under Attack &amp; Security Level" Classes="card-title" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+              <Button Classes="btn btn-sm btn-danger" Content="Enable UAM"
+                      Command="{Binding ToggleUnderAttackModeCommand}" CommandParameter="{x:True}" />
+              <Button Classes="btn btn-sm" Content="Medium"
+                      Command="{Binding UpdateSecurityLevelCommand}" CommandParameter="medium" />
+            </StackPanel>
+          </Grid>
+          <TextBlock Text="Adjust challenge sensitivity or enable I'm Under Attack Mode during active DDoS attacks."
+                     Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />
+          <Border Height="1" Background="{StaticResource BorderBrush}" />
+          <WrapPanel Orientation="Horizontal">
+            <Button Classes="pill" Margin="0,0,5,5" Command="{Binding UpdateSecurityLevelCommand}" CommandParameter="off"
+                    Classes.active="{Binding ActiveSecuritySettings.SecurityLevel, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=off}">
+              <TextBlock Text="off" />
+            </Button>
+            <Button Classes="pill" Margin="0,0,5,5" Command="{Binding UpdateSecurityLevelCommand}" CommandParameter="essentially_off"
+                    Classes.active="{Binding ActiveSecuritySettings.SecurityLevel, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=essentially_off}">
+              <TextBlock Text="essentially_off" />
+            </Button>
+            <Button Classes="pill" Margin="0,0,5,5" Command="{Binding UpdateSecurityLevelCommand}" CommandParameter="low"
+                    Classes.active="{Binding ActiveSecuritySettings.SecurityLevel, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=low}">
+              <TextBlock Text="low" />
+            </Button>
+            <Button Classes="pill" Margin="0,0,5,5" Command="{Binding UpdateSecurityLevelCommand}" CommandParameter="medium"
+                    Classes.active="{Binding ActiveSecuritySettings.SecurityLevel, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=medium}">
+              <TextBlock Text="medium" />
+            </Button>
+            <Button Classes="pill" Margin="0,0,5,5" Command="{Binding UpdateSecurityLevelCommand}" CommandParameter="high"
+                    Classes.active="{Binding ActiveSecuritySettings.SecurityLevel, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=high}">
+              <TextBlock Text="high" />
+            </Button>
+            <Button Classes="pill" Margin="0,0,5,5" Command="{Binding UpdateSecurityLevelCommand}" CommandParameter="under_attack"
+                    Classes.active="{Binding ActiveSecuritySettings.SecurityLevel, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=under_attack}">
+              <TextBlock Text="under_attack" />
+            </Button>
+          </WrapPanel>
+        </StackPanel>
+      </Border>
+
+      <Border Grid.Column="2" Classes="card">
+        <StackPanel Spacing="12">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+            <TextBlock Text="Bot Fight Mode" Classes="card-title" VerticalAlignment="Center" />
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding ActiveSecuritySettings.BotFightMode, FallbackValue=False}"
+                          Command="{Binding ToggleBotFightModeCommand}"
+                          CommandParameter="{Binding $self.IsChecked}" />
+          </Grid>
+          <TextBlock Text="Automatically challenge requests matching known automated bot signatures across your zone to protect origin capacity."
+                     Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- IP Access Rules -->
+    <Border Classes="card">
+      <StackPanel Spacing="12">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <TextBlock Text="IP Access Rules" Classes="card-title" />
+            <Border Classes="badge badge-neutral">
+              <TextBlock Text="{Binding IpAccessRules.Count}" FontSize="10.5" Foreground="{StaticResource TextSecondaryBrush}" />
+            </Border>
+          </StackPanel>
+          <Button Grid.Column="1" Classes="btn btn-sm btn-primary" Command="{Binding OpenAddIpRuleModalCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <ctrl:HugeIcon IconName="plus" Width="12" Height="12" />
+              <TextBlock Text="Add IP Rule" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </Grid>
+
+        <Border Classes="table-wrap">
+          <StackPanel>
+            <Border Classes="table-header">
+              <Grid ColumnDefinitions="135,84,175,*,58" ColumnSpacing="10">
+                  <TextBlock Text="ACTION" Classes="th" />
+                  <TextBlock Grid.Column="1" Text="TARGET" Classes="th" />
+                  <TextBlock Grid.Column="2" Text="VALUE" Classes="th" />
+                  <TextBlock Grid.Column="3" Text="NOTES" Classes="th" />
+                  <TextBlock Grid.Column="4" Text="ACTIONS" Classes="th" HorizontalAlignment="Right" />
+                </Grid>
+              </Border>
+              <ItemsControl ItemsSource="{Binding IpAccessRules}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border Classes="table-row">
+                      <Grid ColumnDefinitions="135,84,175,*,58" ColumnSpacing="10">
+                        <Border Classes="badge" HorizontalAlignment="Left"
+                                Background="{Binding Mode, Converter={x:Static conv:UiConverters.StatusBackground}}"
+                                BorderBrush="{Binding Mode, Converter={x:Static conv:UiConverters.StatusBorder}}">
+                          <TextBlock Text="{Binding Mode}" FontSize="10.5"
+                                     Foreground="{Binding Mode, Converter={x:Static conv:UiConverters.StatusForeground}}" />
+                        </Border>
+                        <TextBlock Grid.Column="1" Text="{Binding Target}" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="2" Text="{Binding Value}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="3" Text="{Binding Notes, Converter={x:Static conv:UiConverters.EmptyToDash}}" Foreground="{StaticResource TextMutedBrush}"
+                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <Button Grid.Column="4" Classes="btn btn-icon-sm btn-danger" HorizontalAlignment="Right"
+                                ToolTip.Tip="Delete IP access rule"
+                                Command="{Binding $parent[Window].DataContext.RequestDeleteIpRuleCommand}"
+                                CommandParameter="{Binding}">
+                          <ctrl:HugeIcon IconName="trash" Width="13" Height="13" />
+                        </Button>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <Border Padding="24" IsVisible="{Binding IpAccessRules.Count, Converter={x:Static conv:UiConverters.IntZeroToBool}}">
+                <TextBlock Text="No IP Access Rules configured for this zone." Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center" />
+              </Border>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

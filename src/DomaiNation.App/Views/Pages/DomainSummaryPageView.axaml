@@ -1,0 +1,181 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctrl="using:DomaiNation.App.Controls"
+             xmlns:conv="using:DomaiNation.App.Converters"
+             x:Class="DomaiNation.App.Views.Pages.DomainSummaryPageView">
+
+  <StackPanel Spacing="14">
+    <!-- Page Header -->
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+      <StackPanel Spacing="5">
+        <WrapPanel Orientation="Horizontal">
+          <TextBlock Text="{Binding ActiveZone.Name}" Classes="page-title" Margin="0,0,8,0" />
+          <Border Classes="badge" VerticalAlignment="Center"
+                  Background="{Binding ActiveZone.Status, Converter={x:Static conv:UiConverters.StatusBackground}}"
+                  BorderBrush="{Binding ActiveZone.Status, Converter={x:Static conv:UiConverters.StatusBorder}}">
+            <TextBlock Text="{Binding ActiveZone.Status}" FontSize="10.5"
+                       Foreground="{Binding ActiveZone.Status, Converter={x:Static conv:UiConverters.StatusForeground}}" />
+          </Border>
+        </WrapPanel>
+        <WrapPanel Orientation="Horizontal">
+          <Border Classes="badge badge-neutral" Margin="0,0,10,4">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Border Width="7" Height="7" CornerRadius="99"
+                      Background="{Binding ActiveZone.AccountBadgeColor, Converter={x:Static conv:UiConverters.HexToBrush}}" />
+              <TextBlock Text="{Binding ActiveZone.AccountLabel}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" />
+            </StackPanel>
+          </Border>
+          <TextBlock VerticalAlignment="Center" Foreground="{StaticResource TextMutedBrush}" FontSize="11.5" Margin="0,0,0,4"><Run Text="Zone ID: " /><Run Text="{Binding ActiveZone.ZoneId}" /></TextBlock>
+        </WrapPanel>
+      </StackPanel>
+
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+        <Button Classes="btn" Command="{Binding CopyTextCommand}" CommandParameter="{Binding ActiveZone.ZoneId}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <ctrl:HugeIcon IconName="copy" Width="13" Height="13" />
+            <TextBlock Text="Zone ID" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Classes="btn" Command="{Binding LoadActiveZoneSummaryCommand}" ToolTip.Tip="Refresh">
+          <ctrl:HugeIcon IconName="refresh" Width="13" Height="13" />
+        </Button>
+        <Button Classes="btn btn-primary" Command="{Binding NavigateRouteNameCommand}" CommandParameter="DomainDns">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <ctrl:HugeIcon IconName="server" Width="13" Height="13" />
+            <TextBlock Text="Manage DNS" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+    </Grid>
+
+    <!-- Dev Mode Warning Banner -->
+    <Border Classes="banner-warning" IsVisible="{Binding ActiveZoneSummary.DevelopmentMode, FallbackValue=False}">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <TextBlock Text="Development Mode is currently active — edge cache is bypassed temporarily."
+                   Foreground="{StaticResource WarningTextBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+        <Button Grid.Column="1" Classes="btn btn-sm btn-warning" Content="Disable Dev Mode"
+                Command="{Binding SetDevelopmentModeCommand}" CommandParameter="{x:False}" VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+
+    <!-- 4 KPI Cards -->
+    <UniformGrid Columns="4">
+      <Border Classes="stat-card" Margin="0,0,6,0" ClipToBounds="True">
+        <StackPanel Spacing="3">
+          <TextBlock Text="Plan" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="{Binding ActiveZone.PlanName}" FontSize="16" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="Cloudflare Zone Tier" FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+      </Border>
+
+      <Border Classes="stat-card" Margin="3,0,3,0" ClipToBounds="True">
+        <StackPanel Spacing="3">
+          <TextBlock Text="SSL / TLS Mode" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="{Binding ActiveZoneSummary.SslMode, FallbackValue='-'}" FontSize="16" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+          <TextBlock FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" TextTrimming="CharacterEllipsis"><Run Text="Min TLS " /><Run Text="{Binding ActiveZoneSummary.MinTlsVersion, FallbackValue='1.2'}" /></TextBlock>
+        </StackPanel>
+      </Border>
+
+      <Border Classes="stat-card" Margin="3,0,3,0" ClipToBounds="True">
+        <StackPanel Spacing="3">
+          <TextBlock Text="Security Level" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="{Binding ActiveZoneSummary.SecurityLevel, FallbackValue='-'}" FontSize="16" FontWeight="Bold" TextTrimming="CharacterEllipsis"
+                     Foreground="{Binding ActiveZoneSummary.UnderAttackMode, FallbackValue='#e6edf3', Converter={x:Static conv:UiConverters.BoolToDangerText}}" />
+          <TextBlock Text="Zone WAF Protection" FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+      </Border>
+
+      <Border Classes="stat-card" Margin="6,0,0,0" ClipToBounds="True">
+        <StackPanel Spacing="3">
+          <TextBlock Text="DNS Records" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="{Binding ActiveZoneSummary.DnsRecordCount, FallbackValue=0}" FontSize="20" FontWeight="Bold" />
+          <TextBlock Text="Authoritative DNS" FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+      </Border>
+    </UniformGrid>
+
+    <!-- Nameservers + Quick Actions -->
+    <Grid ColumnDefinitions="*,14,*">
+      <Border Grid.Column="0" Classes="card">
+        <StackPanel Spacing="12">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+            <TextBlock Text="Cloudflare Nameservers" Classes="card-title" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Classes="btn btn-sm" Command="{Binding TriggerZoneActivationCheckCommand}">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <ctrl:HugeIcon IconName="refresh" Width="12" Height="12" />
+                <TextBlock Text="Check NS" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </Grid>
+
+          <ItemsControl ItemsSource="{Binding ActiveZone.NameServers}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Border Background="{StaticResource BgInputBrush}" BorderBrush="{StaticResource BorderBrush}"
+                        BorderThickness="1" CornerRadius="4" Padding="10,7" Margin="0,0,0,6">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Classes="btn btn-sm"
+                            Command="{Binding $parent[Window].DataContext.CopyTextCommand}"
+                            CommandParameter="{Binding}">
+                      <StackPanel Orientation="Horizontal" Spacing="5">
+                        <ctrl:HugeIcon IconName="copy" Width="12" Height="12" />
+                        <TextBlock Text="Copy" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+
+      <Border Grid.Column="2" Classes="card">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Quick Actions" Classes="card-title" />
+
+          <Border Background="{StaticResource BgElevatedBrush}" BorderBrush="{StaticResource BorderBrush}"
+                  BorderThickness="1" CornerRadius="6" Padding="10,9">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <StackPanel Spacing="2">
+                <TextBlock Text="Purge Everything" FontWeight="SemiBold" FontSize="12" />
+                <TextBlock Text="Clear all cached edge files for this zone." FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
+              </StackPanel>
+              <Button Grid.Column="1" Classes="btn btn-sm btn-danger" Content="Purge All"
+                      Command="{Binding RequestPurgeEverythingCommand}" VerticalAlignment="Center" />
+            </Grid>
+          </Border>
+
+          <Border Background="{StaticResource BgElevatedBrush}" BorderBrush="{StaticResource BorderBrush}"
+                  BorderThickness="1" CornerRadius="6" Padding="10,9">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <StackPanel Spacing="2">
+                <TextBlock Text="Development Mode" FontWeight="SemiBold" FontSize="12" />
+                <TextBlock Text="Bypass Cloudflare edge cache for 3 hours." FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <Button Classes="btn btn-sm" Content="On" Command="{Binding SetDevelopmentModeCommand}" CommandParameter="{x:True}" />
+                <Button Classes="btn btn-sm btn-warning" Content="Off" Command="{Binding SetDevelopmentModeCommand}" CommandParameter="{x:False}" />
+              </StackPanel>
+            </Grid>
+          </Border>
+
+          <Border Background="{StaticResource BgElevatedBrush}" BorderBrush="{StaticResource BorderBrush}"
+                  BorderThickness="1" CornerRadius="6" Padding="10,9">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <StackPanel Spacing="2">
+                <TextBlock Text="Under Attack Mode" FontWeight="SemiBold" FontSize="12" />
+                <TextBlock Text="Show JS challenge to mitigate DDoS traffic." FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <Button Classes="btn btn-sm btn-danger" Content="On" Command="{Binding ToggleUnderAttackModeCommand}" CommandParameter="{x:True}" />
+                <Button Classes="btn btn-sm" Content="Off" Command="{Binding ToggleUnderAttackModeCommand}" CommandParameter="{x:False}" />
+              </StackPanel>
+            </Grid>
+          </Border>
+        </StackPanel>
+      </Border>
+    </Grid>
+  </StackPanel>
+</UserControl>

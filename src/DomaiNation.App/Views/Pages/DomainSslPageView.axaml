@@ -1,0 +1,176 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctrl="using:DomaiNation.App.Controls"
+             xmlns:conv="using:DomaiNation.App.Converters"
+             x:Class="DomaiNation.App.Views.Pages.DomainSslPageView">
+
+  <StackPanel Spacing="14">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+      <StackPanel Spacing="3">
+        <WrapPanel Orientation="Horizontal">
+          <TextBlock Text="SSL / TLS — " Classes="page-title" />
+          <TextBlock Text="{Binding ActiveZone.Name}" Classes="page-title" Foreground="{StaticResource AccentBrush}" />
+        </WrapPanel>
+        <TextBlock Text="Configure encryption mode, HTTPS enforcement, minimum TLS protocol, and edge certificates." Classes="page-subtitle" />
+      </StackPanel>
+      <Button Grid.Column="1" Classes="btn" Command="{Binding LoadActiveZoneSslCommand}" VerticalAlignment="Top">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <ctrl:HugeIcon IconName="refresh" Width="13" Height="13" />
+          <TextBlock Text="Refresh" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+    </Grid>
+
+    <!-- SSL Mode 4-Card Selector -->
+    <Border Classes="card">
+      <StackPanel Spacing="12">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+          <TextBlock Text="SSL/TLS Encryption Mode" Classes="card-title" VerticalAlignment="Center" />
+          <Border Grid.Column="1" Classes="badge badge-info">
+            <TextBlock FontSize="11" Foreground="{StaticResource AccentTextBrush}"><Run Text="Current: " /><Run Text="{Binding ActiveSslSettings.Mode, FallbackValue='-'}" FontWeight="SemiBold" /></TextBlock>
+          </Border>
+        </Grid>
+
+        <UniformGrid Columns="4">
+          <Button Classes="ssl-option" Margin="0,0,6,0"
+                  Classes.active="{Binding ActiveSslSettings.Mode, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=off}"
+                  Command="{Binding SetSslModeCommand}" CommandParameter="off">
+            <StackPanel Spacing="4">
+              <TextBlock Text="Off (Not Secure)" FontWeight="SemiBold" FontSize="12" TextWrapping="Wrap" />
+              <TextBlock Text="No encryption applied. Not recommended for production traffic."
+                         FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" />
+            </StackPanel>
+          </Button>
+
+          <Button Classes="ssl-option" Margin="3,0,3,0"
+                  Classes.active="{Binding ActiveSslSettings.Mode, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=flexible}"
+                  Command="{Binding SetSslModeCommand}" CommandParameter="flexible">
+            <StackPanel Spacing="4">
+              <TextBlock Text="Flexible" FontWeight="SemiBold" FontSize="12" TextWrapping="Wrap" />
+              <TextBlock Text="Encrypts traffic between browser and Cloudflare edge only."
+                         FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" />
+            </StackPanel>
+          </Button>
+
+          <Button Classes="ssl-option" Margin="3,0,3,0"
+                  Classes.active="{Binding ActiveSslSettings.Mode, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=full}"
+                  Command="{Binding SetSslModeCommand}" CommandParameter="full">
+            <StackPanel Spacing="4">
+              <TextBlock Text="Full" FontWeight="SemiBold" FontSize="12" TextWrapping="Wrap" />
+              <TextBlock Text="Encrypts end-to-end using a self-signed or origin certificate."
+                         FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" />
+            </StackPanel>
+          </Button>
+
+          <Button Classes="ssl-option" Margin="6,0,0,0"
+                  Classes.active="{Binding ActiveSslSettings.Mode, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=strict}"
+                  Command="{Binding SetSslModeCommand}" CommandParameter="strict">
+            <StackPanel Spacing="4">
+              <TextBlock Text="Full (Strict)" FontWeight="SemiBold" FontSize="12" TextWrapping="Wrap" />
+              <TextBlock Text="Encrypts end-to-end and validates a trusted CA or Origin CA cert."
+                         FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" />
+            </StackPanel>
+          </Button>
+        </UniformGrid>
+      </StackPanel>
+    </Border>
+
+    <!-- Edge HTTPS Settings -->
+    <Border Classes="card">
+      <StackPanel Spacing="12">
+        <TextBlock Text="Edge Certificates &amp; HTTPS Enforcement" Classes="card-title" />
+
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+          <StackPanel Spacing="2">
+            <TextBlock Text="Always Use HTTPS" FontWeight="SemiBold" FontSize="12.5" />
+            <TextBlock Text="Redirect all HTTP requests to HTTPS automatically at Cloudflare edge." FontSize="11.5"
+                       Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" />
+          </StackPanel>
+          <ToggleSwitch Grid.Column="1" IsChecked="{Binding ActiveSslSettings.AlwaysUseHttps, FallbackValue=False}"
+                        Command="{Binding ToggleAlwaysUseHttpsCommand}"
+                        CommandParameter="{Binding $self.IsChecked}" />
+        </Grid>
+
+        <Border Height="1" Background="{StaticResource BorderBrush}" />
+
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+          <StackPanel Spacing="2">
+            <TextBlock Text="Automatic HTTPS Rewrites" FontWeight="SemiBold" FontSize="12.5" />
+            <TextBlock Text="Safely rewrite insecure HTTP links inside HTML responses to HTTPS." FontSize="11.5"
+                       Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" />
+          </StackPanel>
+          <ToggleSwitch Grid.Column="1" IsChecked="{Binding ActiveSslSettings.AutomaticHttpsRewrites, FallbackValue=False}"
+                        Command="{Binding ToggleAutoHttpsRewritesCommand}"
+                        CommandParameter="{Binding $self.IsChecked}" />
+        </Grid>
+
+        <Border Height="1" Background="{StaticResource BorderBrush}" />
+
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+          <StackPanel Spacing="2">
+            <TextBlock Text="Minimum TLS Version" FontWeight="SemiBold" FontSize="12.5" />
+            <TextBlock Text="Only accept HTTPS connections using this TLS version or newer." FontSize="11.5"
+                       Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <Button Classes="pill" Content="TLS 1.0" Command="{Binding UpdateMinTlsCommand}" CommandParameter="1.0"
+                    Classes.active="{Binding ActiveSslSettings.MinTlsVersion, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=1.0}" />
+            <Button Classes="pill" Content="TLS 1.1" Command="{Binding UpdateMinTlsCommand}" CommandParameter="1.1"
+                    Classes.active="{Binding ActiveSslSettings.MinTlsVersion, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=1.1}" />
+            <Button Classes="pill" Content="TLS 1.2" Command="{Binding UpdateMinTlsCommand}" CommandParameter="1.2"
+                    Classes.active="{Binding ActiveSslSettings.MinTlsVersion, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=1.2}" />
+            <Button Classes="pill" Content="TLS 1.3" Command="{Binding UpdateMinTlsCommand}" CommandParameter="1.3"
+                    Classes.active="{Binding ActiveSslSettings.MinTlsVersion, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=1.3}" />
+          </StackPanel>
+        </Grid>
+      </StackPanel>
+    </Border>
+
+    <!-- Edge Certificates Table -->
+    <Border Classes="card">
+      <StackPanel Spacing="12">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+          <TextBlock Text="Universal SSL &amp; Edge Certificates" Classes="card-title" VerticalAlignment="Center" />
+          <Border Grid.Column="1" Classes="badge badge-info">
+            <TextBlock FontSize="11" Foreground="{StaticResource AccentTextBrush}"><Run Text="Universal SSL: " /><Run Text="{Binding ActiveSslSettings.UniversalSslEnabled, FallbackValue=False}" /></TextBlock>
+          </Border>
+        </Grid>
+
+        <Border Classes="table-wrap">
+          <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+            <StackPanel MinWidth="640">
+              <Border Classes="table-header">
+                <Grid ColumnDefinitions="*,135,96,170" ColumnSpacing="10">
+                  <TextBlock Text="HOSTS" Classes="th" />
+                  <TextBlock Grid.Column="1" Text="TYPE" Classes="th" />
+                  <TextBlock Grid.Column="2" Text="STATUS" Classes="th" />
+                  <TextBlock Grid.Column="3" Text="EXPIRES" Classes="th" />
+                </Grid>
+              </Border>
+              <ItemsControl ItemsSource="{Binding ActiveSslSettings.Certificates}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border Classes="table-row">
+                      <Grid ColumnDefinitions="*,135,96,170" ColumnSpacing="10">
+                        <TextBlock Text="{Binding HostsDisplay}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding HostsDisplay}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding Type}" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <Border Grid.Column="2" Classes="badge" HorizontalAlignment="Left"
+                                Background="{Binding Status, Converter={x:Static conv:UiConverters.StatusBackground}}"
+                                BorderBrush="{Binding Status, Converter={x:Static conv:UiConverters.StatusBorder}}">
+                          <TextBlock Text="{Binding Status}" FontSize="10.5"
+                                     Foreground="{Binding Status, Converter={x:Static conv:UiConverters.StatusForeground}}" />
+                        </Border>
+                        <TextBlock Grid.Column="3" Text="{Binding ExpiresOn, Converter={x:Static conv:UiConverters.EmptyToDash}}" FontSize="11"
+                                   Foreground="{StaticResource TextMutedBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </ScrollViewer>
+        </Border>
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

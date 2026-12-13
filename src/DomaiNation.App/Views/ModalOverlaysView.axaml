@@ -1,0 +1,627 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctrl="using:DomaiNation.App.Controls"
+             xmlns:conv="using:DomaiNation.App.Converters"
+             x:Class="DomaiNation.App.Views.ModalOverlaysView">
+
+  <Grid>
+    <!-- ==================== 1. COMMAND PALETTE (CTRL+K) ==================== -->
+    <Border Background="{StaticResource ModalBackdropBrush}" IsVisible="{Binding IsCommandPaletteOpen}">
+      <Border Width="600" MaxHeight="480" VerticalAlignment="Top" Margin="0,84,0,0"
+              Background="{StaticResource BgPanelBrush}" BorderBrush="{StaticResource BorderStrongBrush}"
+              BorderThickness="1" CornerRadius="8" BoxShadow="0 18 48 0 #90000000">
+        <Grid RowDefinitions="Auto,*,Auto">
+          <Border Background="{StaticResource BgElevatedBrush}" BorderBrush="{StaticResource BorderBrush}"
+                  BorderThickness="0,0,0,1" Padding="14,10">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <ctrl:HugeIcon IconName="search" Width="15" Height="15" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,10,0" />
+              <TextBox Grid.Column="1" Name="PaletteSearchBox" Background="Transparent" BorderThickness="0" Padding="0"
+                       FontSize="13" PlaceholderText="Jump to domain, cached DNS record, or page..."
+                       Text="{Binding CommandPaletteQuery}" />
+              <Button Grid.Column="2" Classes="btn btn-ghost btn-sm" Content="ESC" Command="{Binding ToggleCommandPaletteCommand}" />
+            </Grid>
+          </Border>
+
+          <ScrollViewer Grid.Row="1" MaxHeight="340" Padding="6">
+            <ItemsControl ItemsSource="{Binding CommandPaletteItems}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Button Classes="btn btn-ghost" Height="36" HorizontalAlignment="Stretch"
+                          HorizontalContentAlignment="Stretch" Padding="10,0" Margin="0,1"
+                          Command="{Binding $parent[Window].DataContext.ExecutePaletteItemCommand}"
+                          CommandParameter="{Binding}">
+                    <Grid ColumnDefinitions="Auto,*,Auto">
+                      <Border Width="7" Height="7" CornerRadius="99" Margin="0,0,8,0"
+                              IsVisible="{Binding ShowBadgeDot}"
+                              Background="{Binding BadgeColor, Converter={x:Static conv:UiConverters.HexToBrush}}" />
+                      <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="12"
+                                 Foreground="{StaticResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Meta}" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                        <Border Classes="kbd">
+                          <TextBlock Text="{Binding Group}" FontSize="9.5" Foreground="{StaticResource TextSecondaryBrush}" />
+                        </Border>
+                      </StackPanel>
+                    </Grid>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+
+          <Border Grid.Row="2" Background="{StaticResource BgElevatedBrush}" BorderBrush="{StaticResource BorderBrush}"
+                  BorderThickness="0,1,0,0" Padding="12,7">
+            <StackPanel Orientation="Horizontal" Spacing="14">
+              <TextBlock Text="Click item to jump" FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" />
+              <TextBlock Text="ESC to close" FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" />
+            </StackPanel>
+          </Border>
+        </Grid>
+      </Border>
+    </Border>
+
+    <!-- ==================== 3. MODAL BACKDROP HOST ==================== -->
+    <Border Background="{StaticResource ModalBackdropBrush}" IsVisible="{Binding HasAnyModalOpen}">
+      <Grid HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20">
+
+        <!-- A. CONFIRM DESTRUCTIVE ACTION MODAL -->
+        <Border Width="480" Background="{StaticResource BgPanelBrush}" BorderBrush="{StaticResource BorderStrongBrush}"
+                BorderThickness="1" CornerRadius="8" BoxShadow="0 18 48 0 #90000000"
+                IsVisible="{Binding ConfirmModal, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <StackPanel>
+            <Border Padding="16,12" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="{Binding ConfirmModal.Title}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Classes="btn btn-ghost btn-icon" Command="{Binding CloseAllModalsCommand}">
+                  <ctrl:HugeIcon IconName="x" Width="14" Height="14" />
+                </Button>
+              </Grid>
+            </Border>
+            <StackPanel Margin="16" Spacing="12">
+              <TextBlock Text="{Binding ConfirmModal.Message}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" />
+              <Border Background="{StaticResource BgInputBrush}" BorderBrush="{StaticResource DangerBorderBrush}"
+                      BorderThickness="1" CornerRadius="5" Padding="10,8"
+                      IsVisible="{Binding ConfirmModal.Highlight, Converter={x:Static conv:UiConverters.NotEmptyToBool}}">
+                <TextBlock Text="{Binding ConfirmModal.Highlight}" FontWeight="SemiBold" Foreground="{StaticResource DangerTextBrush}" TextWrapping="Wrap" />
+              </Border>
+            </StackPanel>
+            <Border Background="{StaticResource BgElevatedBrush}" BorderBrush="{StaticResource BorderBrush}"
+                    BorderThickness="0,1,0,0" Padding="16,10">
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                <Button Classes="btn" Content="Cancel" Command="{Binding CloseAllModalsCommand}" />
+                <Button Classes="btn btn-danger" Content="{Binding ConfirmModal.ConfirmLabel}"
+                        IsEnabled="{Binding !ConfirmModal.IsBusy}" Command="{Binding ExecuteConfirmModalCommand}" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Border>
+
+        <!-- B. ADD / EDIT ACCOUNT MODAL -->
+        <Border Width="520" Background="{StaticResource BgPanelBrush}" BorderBrush="{StaticResource BorderStrongBrush}"
+                BorderThickness="1" CornerRadius="8" BoxShadow="0 18 48 0 #90000000"
+                IsVisible="{Binding AccountFormModal, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <StackPanel>
+            <Border Padding="16,12" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="{Binding AccountFormModal.Title}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Classes="btn btn-ghost btn-icon" Command="{Binding CloseAllModalsCommand}">
+                  <ctrl:HugeIcon IconName="x" Width="14" Height="14" />
+                </Button>
+              </Grid>
+            </Border>
+            <StackPanel Margin="16" Spacing="12">
+              <StackPanel>
+                <TextBlock Text="Account Label" Classes="form-label" />
+                <TextBox PlaceholderText="e.g. Production Main / Client A" Text="{Binding AccountFormModal.Label}" />
+              </StackPanel>
+
+              <StackPanel>
+                <TextBlock Text="Badge Color" Classes="form-label" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Border Width="24" Height="24" CornerRadius="4"
+                          Background="{Binding AccountFormModal.BadgeColor, Converter={x:Static conv:UiConverters.HexToBrush}}"
+                          BorderBrush="{StaticResource BorderStrongBrush}" BorderThickness="1" />
+                  <ItemsControl ItemsSource="{Binding AccountFormModal.PresetColors}">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate>
+                        <StackPanel Orientation="Horizontal" Spacing="6" />
+                      </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Button Width="22" Height="22" CornerRadius="99" Padding="0" Cursor="Hand"
+                                Background="{Binding Converter={x:Static conv:UiConverters.HexToBrush}}"
+                                BorderBrush="#44ffffff" BorderThickness="1"
+                                Command="{Binding $parent[Window].DataContext.PickAccountColorCommand}"
+                                CommandParameter="{Binding}" />
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </StackPanel>
+
+              <StackPanel>
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="Cloudflare API Token (Encrypted with Windows DPAPI)" Classes="form-label" />
+                  <Button Grid.Column="1" Classes="btn btn-ghost btn-sm" Height="20" Padding="4,0"
+                          Content="Token Guide -&gt;" Foreground="{StaticResource AccentBrush}"
+                          Command="{Binding NavigateRouteNameCommand}" CommandParameter="ApiTokenGuide" />
+                </Grid>
+                <TextBox PasswordChar="•" PlaceholderText="Paste Cloudflare API Token..." Text="{Binding AccountFormModal.ApiToken}" />
+              </StackPanel>
+
+              <CheckBox IsVisible="{Binding !AccountFormModal.IsEdit}"
+                        IsChecked="{Binding AccountFormModal.VerifyAndSync}"
+                        Content="Verify token and auto-sync accounts &amp; domains immediately" />
+            </StackPanel>
+            <Border Background="{StaticResource BgElevatedBrush}" BorderBrush="{StaticResource BorderBrush}"
+                    BorderThickness="0,1,0,0" Padding="16,10">
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                <Button Classes="btn" Content="Cancel" Command="{Binding CloseAllModalsCommand}" />
+                <Button Classes="btn btn-primary" Content="Save Account"
+                        IsEnabled="{Binding !AccountFormModal.IsBusy}" Command="{Binding SaveAccountModalCommand}" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Border>
+
+        <!-- C. ADD DOMAIN MODAL -->
+        <Border Width="480" Background="{StaticResource BgPanelBrush}" BorderBrush="{StaticResource BorderStrongBrush}"
+                BorderThickness="1" CornerRadius="8" BoxShadow="0 18 48 0 #90000000"
+                IsVisible="{Binding AddDomainModal, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <StackPanel>
+            <Border Padding="16,12" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="Add New Domain (Zone)" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Classes="btn btn-ghost btn-icon" Command="{Binding CloseAllModalsCommand}">
+                  <ctrl:HugeIcon IconName="x" Width="14" Height="14" />
+                </Button>
+              </Grid>
+            </Border>
+            <StackPanel Margin="16" Spacing="12">
+              <StackPanel>
+                <TextBlock Text="Target Cloudflare Account" Classes="form-label" />
+                <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding SelectableAccounts}"
+                          SelectedItem="{Binding AddDomainModal.SelectedAccount}" />
+              </StackPanel>
+              <StackPanel>
+                <TextBlock Text="Root Domain Name" Classes="form-label" />
+                <TextBox PlaceholderText="example.com" Text="{Binding AddDomainModal.DomainName}" />
+              </StackPanel>
+            </StackPanel>
+            <Border Background="{StaticResource BgElevatedBrush}" BorderBrush="{StaticResource BorderBrush}"
+                    BorderThickness="0,1,0,0" Padding="16,10">
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                <Button Classes="btn" Content="Cancel" Command="{Binding CloseAllModalsCommand}" />
+                <Button Classes="btn btn-primary" Content="Add Domain"
+                        IsEnabled="{Binding !AddDomainModal.IsBusy}" Command="{Binding SubmitAddDomainModalCommand}" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Border>
+
+        <!-- D. NAMESERVERS RESULT MODAL -->
+        <Border Width="520" Background="{StaticResource BgPanelBrush}" BorderBrush="{StaticResource BorderStrongBrush}"
+                BorderThickness="1" CornerRadius="8" BoxShadow="0 18 48 0 #90000000"
+                IsVisible="{Binding NameserversModal, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <StackPanel>
+            <Border Padding="16,12" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"><Run Text="Nameservers Ready: " /><Run Text="{Binding NameserversModal.Zone.Name}" Foreground="{StaticResource AccentBrush}" /></TextBlock>
+                <Button Grid.Column="1" Classes="btn btn-ghost btn-icon" Command="{Binding CloseAllModalsCommand}">
+                  <ctrl:HugeIcon IconName="x" Width="14" Height="14" />
+                </Button>
+              </Grid>
+            </Border>
+            <StackPanel Margin="16" Spacing="10">
+              <TextBlock Text="Point your registrar nameservers to the Cloudflare nameservers below:"
+                         Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" />
+              <ItemsControl ItemsSource="{Binding NameserversModal.Zone.NameServers}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border Background="{StaticResource BgInputBrush}" BorderBrush="{StaticResource BorderBrush}"
+                            BorderThickness="1" CornerRadius="4" Padding="10,7" Margin="0,0,0,6">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+                        <Button Grid.Column="1" Classes="btn btn-sm" Content="Copy"
+                                Command="{Binding $parent[Window].DataContext.CopyTextCommand}" CommandParameter="{Binding}" />
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}"><Run Text="Status: " /><Run Text="{Binding NameserversModal.Zone.Status}" FontWeight="SemiBold" /></TextBlock>
+                <Button Grid.Column="1" Classes="btn btn-sm" Content="Check Nameservers"
+                        IsEnabled="{Binding !NameserversModal.IsChecking}" Command="{Binding CheckNameserversFromModalCommand}" />
+              </Grid>
+            </StackPanel>
+            <Border Background="{StaticResource BgElevatedBrush}" BorderBrush="{StaticResource BorderBrush}"
+                    BorderThickness="0,1,0,0" Padding="16,10">
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                <Button Classes="btn" Content="Close" Command="{Binding CloseAllModalsCommand}" />
+                <Button Classes="btn btn-primary" Content="Open DNS"
+                        Command="{Binding OpenZoneDnsCommand}" CommandParameter="{Binding NameserversModal.Zone}" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Border>
+
+        <!-- E. ADD / EDIT DNS RECORD MODAL -->
+        <Border Width="540" Background="{StaticResource BgPanelBrush}" BorderBrush="{StaticResource BorderStrongBrush}"
+                BorderThickness="1" CornerRadius="8" BoxShadow="0 18 48 0 #90000000"
+                IsVisible="{Binding DnsRecordModal, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <StackPanel>
+            <Border Padding="16,12" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="{Binding DnsRecordModal.Title}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Classes="btn btn-ghost btn-icon" Command="{Binding CloseAllModalsCommand}">
+                  <ctrl:HugeIcon IconName="x" Width="14" Height="14" />
+                </Button>
+              </Grid>
+            </Border>
+            <StackPanel Margin="16" Spacing="11">
+              <Grid ColumnDefinitions="*,12,*">
+                <StackPanel>
+                  <TextBlock Text="Record Type" Classes="form-label" />
+                  <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding DnsRecordModal.RecordTypes}"
+                            SelectedItem="{Binding DnsRecordModal.Type}" />
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                  <TextBlock Text="TTL (1 = Auto, or seconds)" Classes="form-label" />
+                  <TextBox Text="{Binding DnsRecordModal.Ttl}" />
+                </StackPanel>
+              </Grid>
+              <StackPanel>
+                <TextBlock Text="Name (@ / subdomain / FQDN)" Classes="form-label" />
+                <TextBox PlaceholderText="@ or api" Text="{Binding DnsRecordModal.Name}" />
+              </StackPanel>
+              <StackPanel>
+                <TextBlock Text="Content / Target Value" Classes="form-label" />
+                <TextBox PlaceholderText="1.2.3.4 or target.domain.com" Text="{Binding DnsRecordModal.Content}" />
+              </StackPanel>
+              <StackPanel IsVisible="{Binding DnsRecordModal.ShowPriority}">
+                <TextBlock Text="Priority (MX / SRV)" Classes="form-label" />
+                <TextBox Text="{Binding DnsRecordModal.Priority}" />
+              </StackPanel>
+              <StackPanel>
+                <TextBlock Text="Comment (optional)" Classes="form-label" />
+                <TextBox PlaceholderText="Notes for this record..." Text="{Binding DnsRecordModal.Comment}" />
+              </StackPanel>
+              <CheckBox IsVisible="{Binding DnsRecordModal.ShowProxyToggle}"
+                        IsChecked="{Binding DnsRecordModal.Proxied}"
+                        Content="Proxied through Cloudflare Edge (Orange Cloud)" />
+            </StackPanel>
+            <Border Background="{StaticResource BgElevatedBrush}" BorderBrush="{StaticResource BorderBrush}"
+                    BorderThickness="0,1,0,0" Padding="16,10">
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                <Button Classes="btn" Content="Cancel" Command="{Binding CloseAllModalsCommand}" />
+                <Button Classes="btn btn-primary" Content="Save Record"
+                        IsEnabled="{Binding !DnsRecordModal.IsBusy}" Command="{Binding SaveDnsRecordModalCommand}" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Border>
+
+        <!-- F. IMPORT DNS (BIND / JSON) MODAL -->
+        <Border Width="620" Background="{StaticResource BgPanelBrush}" BorderBrush="{StaticResource BorderStrongBrush}"
+                BorderThickness="1" CornerRadius="8" BoxShadow="0 18 48 0 #90000000"
+                IsVisible="{Binding DnsImportModal, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <StackPanel>
+            <Border Padding="16,12" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="Import DNS Records (BIND / JSON)" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Classes="btn btn-ghost btn-icon" Command="{Binding CloseAllModalsCommand}">
+                  <ctrl:HugeIcon IconName="x" Width="14" Height="14" />
+                </Button>
+              </Grid>
+            </Border>
+            <StackPanel Margin="16" Spacing="10">
+              <Grid ColumnDefinitions="160,*,Auto">
+                <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding DnsImportModal.Formats}"
+                          SelectedItem="{Binding DnsImportModal.Format}" />
+                <CheckBox Grid.Column="1" Margin="12,0" IsChecked="{Binding DnsImportModal.Proxied}" Content="Proxy eligible records" />
+                <Button Grid.Column="2" Classes="btn btn-sm" Content="Load From File..." Command="{Binding LoadDnsImportFileCommand}" />
+              </Grid>
+              <TextBox AcceptsReturn="True" TextWrapping="Wrap" Height="220" VerticalContentAlignment="Top"
+                       PlaceholderText="Paste BIND zone text or DomaiNation JSON export here..."
+                       Text="{Binding DnsImportModal.RawContent}" />
+            </StackPanel>
+            <Border Background="{StaticResource BgElevatedBrush}" BorderBrush="{StaticResource BorderBrush}"
+                    BorderThickness="0,1,0,0" Padding="16,10">
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                <Button Classes="btn" Content="Cancel" Command="{Binding CloseAllModalsCommand}" />
+                <Button Classes="btn btn-primary" Content="Import DNS Records"
+                        IsEnabled="{Binding !DnsImportModal.IsBusy}" Command="{Binding SubmitDnsImportModalCommand}" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Border>
+
+        <!-- G. CREATE TUNNEL MODAL -->
+        <Border Width="480" Background="{StaticResource BgPanelBrush}" BorderBrush="{StaticResource BorderStrongBrush}"
+                BorderThickness="1" CornerRadius="8" BoxShadow="0 18 48 0 #90000000"
+                IsVisible="{Binding CreateTunnelModal, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <StackPanel>
+            <Border Padding="16,12" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="Create Cloudflare Tunnel" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Classes="btn btn-ghost btn-icon" Command="{Binding CloseAllModalsCommand}">
+                  <ctrl:HugeIcon IconName="x" Width="14" Height="14" />
+                </Button>
+              </Grid>
+            </Border>
+            <StackPanel Margin="16" Spacing="12">
+              <StackPanel>
+                <TextBlock Text="Cloudflare Account" Classes="form-label" />
+                <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding SelectableAccounts}"
+                          SelectedItem="{Binding CreateTunnelModal.SelectedAccount}" />
+              </StackPanel>
+              <StackPanel>
+                <TextBlock Text="Tunnel Name" Classes="form-label" />
+                <TextBox PlaceholderText="e.g. homelab-windows-tunnel" Text="{Binding CreateTunnelModal.TunnelName}" />
+              </StackPanel>
+            </StackPanel>
+            <Border Background="{StaticResource BgElevatedBrush}" BorderBrush="{StaticResource BorderBrush}"
+                    BorderThickness="0,1,0,0" Padding="16,10">
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                <Button Classes="btn" Content="Cancel" Command="{Binding CloseAllModalsCommand}" />
+                <Button Classes="btn btn-primary" Content="Create Tunnel"
+                        IsEnabled="{Binding !CreateTunnelModal.IsBusy}" Command="{Binding SubmitCreateTunnelModalCommand}" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Border>
+
+        <!-- H. ADD / EDIT TUNNEL PUBLIC HOSTNAME MODAL -->
+        <Border Width="540" Background="{StaticResource BgPanelBrush}" BorderBrush="{StaticResource BorderStrongBrush}"
+                BorderThickness="1" CornerRadius="8" BoxShadow="0 18 48 0 #90000000"
+                IsVisible="{Binding TunnelHostnameModal, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <StackPanel>
+            <Border Padding="16,12" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="{Binding TunnelHostnameModal.Title}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Classes="btn btn-ghost btn-icon" Command="{Binding CloseAllModalsCommand}">
+                  <ctrl:HugeIcon IconName="x" Width="14" Height="14" />
+                </Button>
+              </Grid>
+            </Border>
+            <StackPanel Margin="16" Spacing="11">
+              <Grid ColumnDefinitions="*,10,140">
+                <StackPanel>
+                  <TextBlock Text="Public Hostname (FQDN)" Classes="form-label" />
+                  <TextBox PlaceholderText="app.example.com" Text="{Binding TunnelHostnameModal.Hostname}" />
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                  <TextBlock Text="Path (optional)" Classes="form-label" />
+                  <TextBox PlaceholderText="/api" Text="{Binding TunnelHostnameModal.Path}" />
+                </StackPanel>
+              </Grid>
+              <Grid ColumnDefinitions="130,10,*">
+                <StackPanel>
+                  <TextBlock Text="Protocol" Classes="form-label" />
+                  <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding TunnelHostnameModal.Protocols}"
+                            SelectedItem="{Binding TunnelHostnameModal.Protocol}" />
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                  <TextBlock Text="Origin Service Target" Classes="form-label" />
+                  <TextBox PlaceholderText="localhost:8080" Text="{Binding TunnelHostnameModal.ServiceTarget}" />
+                </StackPanel>
+              </Grid>
+              <CheckBox IsChecked="{Binding TunnelHostnameModal.NoTlsVerify}" Content="No TLS Verify (skip self-signed origin certificate check)" />
+              <CheckBox IsChecked="{Binding TunnelHostnameModal.AutoSyncDnsCname}" Content="Auto-create/update proxied DNS CNAME (&lt;tunnel-id&gt;.cfargotunnel.com)" />
+            </StackPanel>
+            <Border Background="{StaticResource BgElevatedBrush}" BorderBrush="{StaticResource BorderBrush}"
+                    BorderThickness="0,1,0,0" Padding="16,10">
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                <Button Classes="btn" Content="Cancel" Command="{Binding CloseAllModalsCommand}" />
+                <Button Classes="btn btn-primary" Content="Save Hostname"
+                        IsEnabled="{Binding !TunnelHostnameModal.IsBusy}" Command="{Binding SaveTunnelHostnameModalCommand}" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Border>
+
+        <!-- I. ADD PRIVATE CIDR ROUTE MODAL -->
+        <Border Width="460" Background="{StaticResource BgPanelBrush}" BorderBrush="{StaticResource BorderStrongBrush}"
+                BorderThickness="1" CornerRadius="8" BoxShadow="0 18 48 0 #90000000"
+                IsVisible="{Binding TunnelRouteModal, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <StackPanel>
+            <Border Padding="16,12" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="Add Private Network CIDR Route" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Classes="btn btn-ghost btn-icon" Command="{Binding CloseAllModalsCommand}">
+                  <ctrl:HugeIcon IconName="x" Width="14" Height="14" />
+                </Button>
+              </Grid>
+            </Border>
+            <StackPanel Margin="16" Spacing="11">
+              <StackPanel>
+                <TextBlock Text="CIDR Network" Classes="form-label" />
+                <TextBox PlaceholderText="10.0.0.0/24 or 192.168.1.0/24" Text="{Binding TunnelRouteModal.NetworkCidr}" />
+              </StackPanel>
+              <StackPanel>
+                <TextBlock Text="Comment (optional)" Classes="form-label" />
+                <TextBox PlaceholderText="Office LAN / Homelab subnet" Text="{Binding TunnelRouteModal.Comment}" />
+              </StackPanel>
+            </StackPanel>
+            <Border Background="{StaticResource BgElevatedBrush}" BorderBrush="{StaticResource BorderBrush}"
+                    BorderThickness="0,1,0,0" Padding="16,10">
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                <Button Classes="btn" Content="Cancel" Command="{Binding CloseAllModalsCommand}" />
+                <Button Classes="btn btn-primary" Content="Add Route"
+                        IsEnabled="{Binding !TunnelRouteModal.IsBusy}" Command="{Binding SaveTunnelRouteModalCommand}" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Border>
+
+        <!-- J. ADD IP ACCESS RULE MODAL -->
+        <Border Width="500" Background="{StaticResource BgPanelBrush}" BorderBrush="{StaticResource BorderStrongBrush}"
+                BorderThickness="1" CornerRadius="8" BoxShadow="0 18 48 0 #90000000"
+                IsVisible="{Binding IpRuleModal, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <StackPanel>
+            <Border Padding="16,12" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="Add IP Access Rule" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Classes="btn btn-ghost btn-icon" Command="{Binding CloseAllModalsCommand}">
+                  <ctrl:HugeIcon IconName="x" Width="14" Height="14" />
+                </Button>
+              </Grid>
+            </Border>
+            <StackPanel Margin="16" Spacing="11">
+              <Grid ColumnDefinitions="*,10,*">
+                <StackPanel>
+                  <TextBlock Text="Action Mode" Classes="form-label" />
+                  <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding IpRuleModal.Modes}"
+                            SelectedItem="{Binding IpRuleModal.Mode}" />
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                  <TextBlock Text="Target Type" Classes="form-label" />
+                  <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding IpRuleModal.Targets}"
+                            SelectedItem="{Binding IpRuleModal.Target}" />
+                </StackPanel>
+              </Grid>
+              <StackPanel>
+                <TextBlock Text="Value (IP / CIDR / Country ISO / ASN)" Classes="form-label" />
+                <TextBox PlaceholderText="203.0.113.10 or 203.0.113.0/24 or ID" Text="{Binding IpRuleModal.Value}" />
+              </StackPanel>
+              <StackPanel>
+                <TextBlock Text="Notes" Classes="form-label" />
+                <TextBox PlaceholderText="Reason for rule..." Text="{Binding IpRuleModal.Notes}" />
+              </StackPanel>
+            </StackPanel>
+            <Border Background="{StaticResource BgElevatedBrush}" BorderBrush="{StaticResource BorderBrush}"
+                    BorderThickness="0,1,0,0" Padding="16,10">
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                <Button Classes="btn" Content="Cancel" Command="{Binding CloseAllModalsCommand}" />
+                <Button Classes="btn btn-primary" Content="Add Rule"
+                        IsEnabled="{Binding !IpRuleModal.IsBusy}" Command="{Binding SaveIpRuleModalCommand}" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Border>
+
+        <!-- K. ADD / EDIT SINGLE REDIRECT RULE MODAL -->
+        <Border Width="620" Background="{StaticResource BgPanelBrush}" BorderBrush="{StaticResource BorderStrongBrush}"
+                BorderThickness="1" CornerRadius="8" BoxShadow="0 18 48 0 #90000000"
+                IsVisible="{Binding RedirectRuleModal, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <StackPanel>
+            <Border Padding="16,12" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="{Binding RedirectRuleModal.Title}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Classes="btn btn-ghost btn-icon" Command="{Binding CloseAllModalsCommand}">
+                  <ctrl:HugeIcon IconName="x" Width="14" Height="14" />
+                </Button>
+              </Grid>
+            </Border>
+            <StackPanel Margin="16" Spacing="11">
+              <StackPanel>
+                <TextBlock Text="Rule Description" Classes="form-label" />
+                <TextBox Text="{Binding RedirectRuleModal.Description}" />
+              </StackPanel>
+              <StackPanel>
+                <TextBlock Text="Filter Expression (Cloudflare Ruleset syntax)" Classes="form-label" />
+                <TextBox Text="{Binding RedirectRuleModal.Expression}" />
+              </StackPanel>
+              <Grid ColumnDefinitions="*,10,150">
+                <StackPanel>
+                  <TextBlock Text="Target URL Type" Classes="form-label" />
+                  <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding RedirectRuleModal.TargetTypes}"
+                            SelectedItem="{Binding RedirectRuleModal.TargetUrlType}" />
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                  <TextBlock Text="HTTP Status Code" Classes="form-label" />
+                  <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding RedirectRuleModal.StatusCodes}"
+                            SelectedItem="{Binding RedirectRuleModal.StatusCode}" />
+                </StackPanel>
+              </Grid>
+              <StackPanel>
+                <TextBlock Text="Target URL or Dynamic Expression" Classes="form-label" />
+                <TextBox Text="{Binding RedirectRuleModal.TargetUrl}" />
+              </StackPanel>
+              <StackPanel Orientation="Horizontal" Spacing="18">
+                <CheckBox IsChecked="{Binding RedirectRuleModal.PreserveQueryString}" Content="Preserve query string" />
+                <CheckBox IsChecked="{Binding RedirectRuleModal.Enabled}" Content="Rule enabled" />
+              </StackPanel>
+            </StackPanel>
+            <Border Background="{StaticResource BgElevatedBrush}" BorderBrush="{StaticResource BorderBrush}"
+                    BorderThickness="0,1,0,0" Padding="16,10">
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                <Button Classes="btn" Content="Cancel" Command="{Binding CloseAllModalsCommand}" />
+                <Button Classes="btn btn-primary" Content="Save Rule"
+                        IsEnabled="{Binding !RedirectRuleModal.IsBusy}" Command="{Binding SaveRedirectRuleModalCommand}" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Border>
+
+        <!-- L. SHA-256 VERIFIED SELF-UPDATE MODAL -->
+        <Border Width="540" Background="{StaticResource BgPanelBrush}" BorderBrush="{StaticResource BorderStrongBrush}"
+                BorderThickness="1" CornerRadius="8" BoxShadow="0 18 48 0 #90000000"
+                IsVisible="{Binding UpdateModal, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <StackPanel>
+            <Border Padding="16,12" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"><Run Text="Update Available: v" /><Run Text="{Binding UpdateModal.Release.LatestVersion}" Foreground="{StaticResource SuccessBrush}" /></TextBlock>
+                <Button Grid.Column="1" Classes="btn btn-ghost btn-icon" Command="{Binding CloseAllModalsCommand}">
+                  <ctrl:HugeIcon IconName="x" Width="14" Height="14" />
+                </Button>
+              </Grid>
+            </Border>
+            <StackPanel Margin="16" Spacing="10">
+              <TextBlock FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"><Run Text="Current: v" /><Run Text="{Binding UpdateModal.Release.CurrentVersion}" /><Run Text="  -&gt;  Latest: v" /><Run Text="{Binding UpdateModal.Release.LatestVersion}" Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold" /></TextBlock>
+              <Border Background="{StaticResource BgInputBrush}" BorderBrush="{StaticResource BorderBrush}"
+                      BorderThickness="1" CornerRadius="5" Padding="10" MaxHeight="160">
+                <ScrollViewer>
+                  <TextBlock Text="{Binding UpdateModal.Release.ReleaseNotes, TargetNullValue='No release notes provided.'}"
+                             FontSize="11.5" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" />
+                </ScrollViewer>
+              </Border>
+              <ProgressBar Minimum="0" Maximum="100" Value="{Binding UpdateModal.ProgressPercent}" Height="6"
+                           Foreground="{StaticResource AccentBrush}" Background="{StaticResource BgInputBrush}" />
+              <TextBlock Text="{Binding UpdateModal.ProgressStage}" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" />
+              <TextBlock Text="{Binding UpdateModal.ErrorMessage}" FontSize="11.5" Foreground="{StaticResource DangerTextBrush}"
+                         TextWrapping="Wrap" IsVisible="{Binding UpdateModal.ErrorMessage, Converter={x:Static conv:UiConverters.NotEmptyToBool}}" />
+            </StackPanel>
+            <Border Background="{StaticResource BgElevatedBrush}" BorderBrush="{StaticResource BorderBrush}"
+                    BorderThickness="0,1,0,0" Padding="16,10">
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                <Button Classes="btn" Content="Later" Command="{Binding CloseAllModalsCommand}" />
+                <Button Classes="btn btn-primary" Content="Download &amp; Verify SHA-256"
+                        IsVisible="{Binding !UpdateModal.IsReadyToRestart}"
+                        IsEnabled="{Binding !UpdateModal.IsDownloading}"
+                        Command="{Binding DownloadAndVerifyUpdateCommand}" />
+                <Button Classes="btn btn-success" Content="Install &amp; Restart Now"
+                        IsVisible="{Binding UpdateModal.IsReadyToRestart}"
+                        Command="{Binding ApplyUpdateAndRestartCommand}" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Border>
+      </Grid>
+    </Border>
+
+    <!-- ==================== 4. TOP-CENTER COMPACT TOAST STACK (GAYA DOMAINATION-DESKTOP) ==================== -->
+    <ItemsControl ItemsSource="{Binding Toasts}" HorizontalAlignment="Center" VerticalAlignment="Top"
+                  Margin="0,12,0,0" Width="440" IsHitTestVisible="True">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate>
+          <Border Margin="0,0,0,6" Background="{StaticResource BgToastBrush}"
+                  BorderBrush="{StaticResource BorderStrongBrush}" BorderThickness="1"
+                  CornerRadius="6" BoxShadow="0 10 28 0 #80000000" ClipToBounds="True">
+            <Grid ColumnDefinitions="3,*,Auto">
+              <Border Background="{Binding Kind, Converter={x:Static conv:UiConverters.ToastBorderBrush}}" />
+              <TextBlock Grid.Column="1" Text="{Binding Message}" FontSize="12" TextWrapping="Wrap"
+                         Padding="11,8" VerticalAlignment="Center" />
+              <Button Grid.Column="2" Classes="btn btn-ghost btn-icon" Width="26" Height="26" Margin="0,0,4,0"
+                      Command="{Binding $parent[Window].DataContext.DismissToastCommand}" CommandParameter="{Binding}">
+                <ctrl:HugeIcon IconName="x" Width="12" Height="12" />
+              </Button>
+            </Grid>
+          </Border>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </Grid>
+</UserControl>

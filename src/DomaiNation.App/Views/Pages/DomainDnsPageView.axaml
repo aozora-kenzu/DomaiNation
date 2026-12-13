@@ -1,0 +1,154 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctrl="using:DomaiNation.App.Controls"
+             xmlns:conv="using:DomaiNation.App.Converters"
+             x:Class="DomaiNation.App.Views.Pages.DomainDnsPageView">
+
+  <StackPanel Spacing="14">
+    <!-- Page Header -->
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+      <StackPanel Spacing="3">
+        <WrapPanel Orientation="Horizontal">
+          <TextBlock Text="DNS Records — " Classes="page-title" />
+          <TextBlock Text="{Binding ActiveZone.Name}" Classes="page-title" Foreground="{StaticResource AccentBrush}" Margin="0,0,8,0" />
+          <Border Classes="badge badge-neutral" VerticalAlignment="Center">
+            <TextBlock Text="{Binding CurrentZoneDnsTotal}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" />
+          </Border>
+        </WrapPanel>
+        <TextBlock Text="Manage A, AAAA, CNAME, TXT, MX, NS, SRV, CAA, PTR records with instant proxy toggle and BIND/JSON support."
+                   Classes="page-subtitle" />
+      </StackPanel>
+
+      <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+        <Button Classes="btn" Margin="0,0,6,0" Content="Export BIND" Command="{Binding ExportDnsBindCommand}" />
+        <Button Classes="btn" Margin="0,0,6,0" Content="Export JSON" Command="{Binding ExportDnsJsonCommand}" />
+        <Button Classes="btn" Margin="0,0,6,0" Content="Import DNS" Command="{Binding OpenDnsImportModalCommand}" />
+        <Button Classes="btn btn-icon" Margin="0,0,6,0" Command="{Binding LoadActiveZoneDnsCommand}" ToolTip.Tip="Refresh DNS">
+          <ctrl:HugeIcon IconName="refresh" Width="14" Height="14" />
+        </Button>
+        <Button Classes="btn btn-primary" Command="{Binding OpenAddDnsRecordModalCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="5">
+            <ctrl:HugeIcon IconName="plus" Width="13" Height="13" />
+            <TextBlock Text="Add Record" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </WrapPanel>
+    </Grid>
+
+    <!-- Search + Type Filter Pills -->
+    <WrapPanel Orientation="Horizontal">
+      <TextBox Width="240" Height="30" Margin="0,0,10,4" VerticalAlignment="Center"
+               PlaceholderText="Search name, content, comment..."
+               Text="{Binding DnsSearchQuery}" />
+
+      <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <Button Classes="pill" Margin="0,0,4,4" Content="ALL" Command="{Binding SetDnsTypeFilterCommand}" CommandParameter="ALL"
+                Classes.active="{Binding DnsTypeFilter, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=ALL}" />
+        <Button Classes="pill" Margin="0,0,4,4" Content="A" Command="{Binding SetDnsTypeFilterCommand}" CommandParameter="A"
+                Classes.active="{Binding DnsTypeFilter, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=A}" />
+        <Button Classes="pill" Margin="0,0,4,4" Content="AAAA" Command="{Binding SetDnsTypeFilterCommand}" CommandParameter="AAAA"
+                Classes.active="{Binding DnsTypeFilter, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=AAAA}" />
+        <Button Classes="pill" Margin="0,0,4,4" Content="CNAME" Command="{Binding SetDnsTypeFilterCommand}" CommandParameter="CNAME"
+                Classes.active="{Binding DnsTypeFilter, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=CNAME}" />
+        <Button Classes="pill" Margin="0,0,4,4" Content="TXT" Command="{Binding SetDnsTypeFilterCommand}" CommandParameter="TXT"
+                Classes.active="{Binding DnsTypeFilter, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=TXT}" />
+        <Button Classes="pill" Margin="0,0,4,4" Content="MX" Command="{Binding SetDnsTypeFilterCommand}" CommandParameter="MX"
+                Classes.active="{Binding DnsTypeFilter, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=MX}" />
+        <Button Classes="pill" Margin="0,0,4,4" Content="SRV" Command="{Binding SetDnsTypeFilterCommand}" CommandParameter="SRV"
+                Classes.active="{Binding DnsTypeFilter, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=SRV}" />
+        <Button Classes="pill" Margin="0,0,4,4" Content="NS" Command="{Binding SetDnsTypeFilterCommand}" CommandParameter="NS"
+                Classes.active="{Binding DnsTypeFilter, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=NS}" />
+        <Button Classes="pill" Margin="0,0,4,4" Content="CAA" Command="{Binding SetDnsTypeFilterCommand}" CommandParameter="CAA"
+                Classes.active="{Binding DnsTypeFilter, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=CAA}" />
+        <Button Classes="pill" Margin="0,0,0,4" Content="PTR" Command="{Binding SetDnsTypeFilterCommand}" CommandParameter="PTR"
+                Classes.active="{Binding DnsTypeFilter, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=PTR}" />
+      </WrapPanel>
+    </WrapPanel>
+
+    <!-- Active Filter Indicator -->
+    <TextBlock FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,-6,0,0"><Run Text="Filter: " /><Run Text="{Binding DnsTypeFilter}" Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold" /><Run Text=" · Showing " /><Run Text="{Binding FilteredDnsRecords.Count}" Foreground="{StaticResource TextPrimaryBrush}" /><Run Text=" record(s)" /></TextBlock>
+
+    <!-- DNS Records Table -->
+    <Border Classes="table-wrap">
+      <StackPanel>
+        <Border Classes="table-header">
+          <Grid ColumnDefinitions="64,175,*,104,58,100,74" ColumnSpacing="10">
+              <TextBlock Text="TYPE" Classes="th" />
+              <TextBlock Grid.Column="1" Text="NAME" Classes="th" />
+              <TextBlock Grid.Column="2" Text="CONTENT" Classes="th" />
+              <TextBlock Grid.Column="3" Text="PROXY" Classes="th" />
+              <TextBlock Grid.Column="4" Text="TTL" Classes="th" />
+              <TextBlock Grid.Column="5" Text="COMMENT" Classes="th" />
+              <TextBlock Grid.Column="6" Text="ACTIONS" Classes="th" HorizontalAlignment="Right" />
+            </Grid>
+          </Border>
+
+          <ItemsControl ItemsSource="{Binding FilteredDnsRecords}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Border Classes="table-row">
+                  <Grid ColumnDefinitions="64,175,*,104,58,100,74" ColumnSpacing="10">
+                    <Border Classes="badge badge-info" MinWidth="46" HorizontalAlignment="Left">
+                      <TextBlock Text="{Binding Type}" FontSize="10.5" FontWeight="SemiBold"
+                                 HorizontalAlignment="Center" VerticalAlignment="Center"
+                                 Foreground="{StaticResource AccentTextBrush}" />
+                    </Border>
+
+                    <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis"
+                               ToolTip.Tip="{Binding Name}" VerticalAlignment="Center" />
+
+                    <Button Grid.Column="2" Classes="btn btn-ghost btn-sm" HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Stretch" Padding="0" ClipToBounds="True"
+                            Command="{Binding $parent[Window].DataContext.CopyTextCommand}"
+                            CommandParameter="{Binding Content}" ToolTip.Tip="{Binding ContentDisplay}">
+                      <TextBlock Text="{Binding ContentDisplay}" TextTrimming="CharacterEllipsis"
+                                 Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                    </Button>
+
+                    <Button Grid.Column="3" Classes="proxy-pill"
+                            IsEnabled="{Binding Proxiable}"
+                            Background="{Binding Proxied, Converter={x:Static conv:UiConverters.ProxiedBackground}}"
+                            BorderBrush="{Binding Proxied, Converter={x:Static conv:UiConverters.ProxiedBorder}}"
+                            Command="{Binding $parent[Window].DataContext.ToggleDnsRecordProxyCommand}"
+                            CommandParameter="{Binding}">
+                      <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                        <ctrl:HugeIcon IconName="cloud" Width="11" Height="11" VerticalAlignment="Center"
+                                         Foreground="{Binding Proxied, Converter={x:Static conv:UiConverters.ProxiedForeground}}" />
+                        <TextBlock Text="{Binding Proxied, Converter={x:Static conv:UiConverters.ProxiedLabel}}"
+                                   FontSize="10.5" FontWeight="SemiBold" VerticalAlignment="Center"
+                                   Foreground="{Binding Proxied, Converter={x:Static conv:UiConverters.ProxiedForeground}}" />
+                      </StackPanel>
+                    </Button>
+
+                    <TextBlock Grid.Column="4" Text="{Binding TtlDisplay}" FontSize="11.5"
+                               Foreground="{StaticResource TextMutedBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+
+                    <TextBlock Grid.Column="5" Text="{Binding Comment, Converter={x:Static conv:UiConverters.EmptyToDash}}" FontSize="11"
+                               Foreground="{StaticResource TextMutedBrush}" TextTrimming="CharacterEllipsis"
+                               ToolTip.Tip="{Binding Comment}" VerticalAlignment="Center" />
+
+                    <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="5" HorizontalAlignment="Right" VerticalAlignment="Center">
+                      <Button Classes="btn btn-icon-sm" ToolTip.Tip="Edit DNS record"
+                              Command="{Binding $parent[Window].DataContext.OpenEditDnsRecordModalCommand}"
+                              CommandParameter="{Binding}">
+                        <ctrl:HugeIcon IconName="edit" Width="13" Height="13" />
+                      </Button>
+                      <Button Classes="btn btn-icon-sm btn-danger" ToolTip.Tip="Delete DNS record"
+                              Command="{Binding $parent[Window].DataContext.RequestDeleteDnsRecordCommand}"
+                              CommandParameter="{Binding}">
+                        <ctrl:HugeIcon IconName="trash" Width="13" Height="13" />
+                      </Button>
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <Border Padding="28" IsVisible="{Binding FilteredDnsRecords.Count, Converter={x:Static conv:UiConverters.IntZeroToBool}}">
+            <TextBlock Text="No DNS records match the current filter." Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center" />
+          </Border>
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

@@ -1,0 +1,436 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctrl="using:DomaiNation.App.Controls"
+             xmlns:conv="using:DomaiNation.App.Converters"
+             x:Class="DomaiNation.App.Views.Pages.ZeroTrustPageView">
+
+  <StackPanel Spacing="14">
+    <!-- ==================== VIEW A: TUNNEL LIST & ACCESS APPS ==================== -->
+    <StackPanel Spacing="14" IsVisible="{Binding !HasSelectedTunnel}">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+        <StackPanel Spacing="3">
+          <WrapPanel Orientation="Horizontal">
+            <TextBlock Text="Zero Trust &amp; Cloudflare Tunnels" Classes="page-title" Margin="0,0,8,0" />
+            <Border Classes="badge badge-info" VerticalAlignment="Center">
+              <TextBlock Text="{Binding Tunnels.Count}" FontSize="11" Foreground="{StaticResource AccentTextBrush}" />
+            </Border>
+          </WrapPanel>
+          <TextBlock Text="Manage remotely-managed Cloudflare Tunnels (cloudflared), Public Hostnames, Private CIDR Routes, and Access Apps."
+                     Classes="page-subtitle" />
+        </StackPanel>
+
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+          <Button Classes="btn" Command="{Binding LoadTunnelsCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <ctrl:HugeIcon IconName="refresh" Width="13" Height="13" />
+              <TextBlock Text="Refresh" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Classes="btn btn-primary" Command="{Binding OpenCreateTunnelModalCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <ctrl:HugeIcon IconName="plus" Width="13" Height="13" />
+              <TextBlock Text="Create Tunnel" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+      </Grid>
+
+      <!-- Local cloudflared Running Banner -->
+      <Border Classes="banner-info" IsVisible="{Binding LocalTunnelStatus.IsRunning}">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <ctrl:HugeIcon IconName="plug-connected" Width="15" Height="15" Foreground="{StaticResource SuccessBrush}" />
+            <TextBlock Foreground="{StaticResource TextPrimaryBrush}" FontSize="12" TextWrapping="Wrap"><Run Text="Local cloudflared RUNNING: " FontWeight="SemiBold" Foreground="{StaticResource SuccessBrush}" /><Run Text="{Binding LocalTunnelStatus.TunnelName}" FontWeight="SemiBold" /><Run Text=" (PID " Foreground="{StaticResource TextSecondaryBrush}" /><Run Text="{Binding LocalTunnelStatus.ProcessId}" Foreground="{StaticResource TextSecondaryBrush}" /><Run Text=")" Foreground="{StaticResource TextSecondaryBrush}" /></TextBlock>
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <Button Classes="btn btn-sm" Content="Live Logs" Command="{Binding ToggleLogDrawerCommand}" />
+            <Button Classes="btn btn-sm btn-danger" Content="Stop Runner" Command="{Binding StopLocalCloudflaredCommand}" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- Permission / Load Warnings -->
+      <Border Classes="banner-warning" IsVisible="{Binding ZeroTrustErrors.Count, Converter={x:Static conv:UiConverters.IntPositiveToBool}}">
+        <StackPanel Spacing="6">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <TextBlock Text="Some accounts require 'Cloudflare Tunnel: Edit' &amp; 'Account Settings: Read' API Token permissions."
+                       FontWeight="SemiBold" Foreground="{StaticResource WarningTextBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Classes="btn btn-sm" Content="API Token Guide"
+                    Command="{Binding NavigateRouteNameCommand}" CommandParameter="ApiTokenGuide" VerticalAlignment="Center" />
+          </Grid>
+          <ItemsControl ItemsSource="{Binding ZeroTrustErrors}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding}" FontSize="11" Foreground="{StaticResource WarningTextBrush}" TextWrapping="Wrap" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+
+      <!-- Tabs: Tunnels vs Access Applications -->
+      <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <Button Classes="tab-btn" Content="Cloudflare Tunnels"
+                  Classes.active="{Binding ZeroTrustViewTab, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=tunnels}"
+                  Command="{Binding SetZeroTrustViewTabCommand}" CommandParameter="tunnels" />
+          <Button Classes="tab-btn"
+                  Classes.active="{Binding ZeroTrustViewTab, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=access}"
+                  Command="{Binding SetZeroTrustViewTabCommand}" CommandParameter="access">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock Text="Zero Trust Access Apps" />
+              <Border Classes="badge badge-neutral">
+                <TextBlock Text="{Binding AccessApplications.Count}" FontSize="10" Foreground="{StaticResource TextSecondaryBrush}" />
+              </Border>
+            </StackPanel>
+          </Button>
+        </StackPanel>
+      </Border>
+
+      <!-- TUNNELS LIST TAB -->
+      <StackPanel Spacing="10"
+                  IsVisible="{Binding ZeroTrustViewTab, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=tunnels}">
+        <WrapPanel Orientation="Horizontal">
+          <TextBox Width="280" Margin="0,0,8,6" PlaceholderText="Search tunnel name, ID, account..." Text="{Binding ZeroTrustSearchQuery}" />
+          <ComboBox Width="200" Margin="0,0,0,6" ItemsSource="{Binding AccountSwitcherItems}" SelectedItem="{Binding ZeroTrustAccountFilter}" />
+        </WrapPanel>
+
+        <Border Classes="table-wrap">
+          <StackPanel>
+            <Border Classes="table-header">
+              <Grid ColumnDefinitions="*,130,84,125,80,136" ColumnSpacing="10">
+                  <TextBlock Text="TUNNEL NAME / ID" Classes="th" />
+                  <TextBlock Grid.Column="1" Text="ACCOUNT" Classes="th" />
+                  <TextBlock Grid.Column="2" Text="STATUS" Classes="th" />
+                  <TextBlock Grid.Column="3" Text="CONNECTORS" Classes="th" />
+                  <TextBlock Grid.Column="4" Text="CONFIG" Classes="th" />
+                  <TextBlock Grid.Column="5" Text="ACTIONS" Classes="th" HorizontalAlignment="Right" />
+                </Grid>
+              </Border>
+
+              <ItemsControl ItemsSource="{Binding FilteredTunnels}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border Classes="table-row">
+                      <Grid ColumnDefinitions="*,130,84,125,80,136" ColumnSpacing="10">
+                        <StackPanel Spacing="2" VerticalAlignment="Center" ClipToBounds="True">
+                          <Button Classes="btn btn-ghost btn-sm" HorizontalAlignment="Left" Padding="0"
+                                  Command="{Binding $parent[Window].DataContext.OpenTunnelDetailCommand}"
+                                  CommandParameter="{Binding}">
+                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                          </Button>
+                          <TextBlock Text="{Binding Id}" FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+
+                        <Border Grid.Column="1" Classes="badge badge-neutral" HorizontalAlignment="Left">
+                          <StackPanel Orientation="Horizontal" Spacing="5">
+                            <Border Width="7" Height="7" CornerRadius="99"
+                                    Background="{Binding AccountBadgeColor, Converter={x:Static conv:UiConverters.HexToBrush}}" />
+                            <TextBlock Text="{Binding AccountLabel}" FontSize="10.5" Foreground="{StaticResource TextSecondaryBrush}"
+                                       TextTrimming="CharacterEllipsis" MaxWidth="100" />
+                          </StackPanel>
+                        </Border>
+
+                        <Border Grid.Column="2" Classes="badge" HorizontalAlignment="Left"
+                                Background="{Binding Status, Converter={x:Static conv:UiConverters.StatusBackground}}"
+                                BorderBrush="{Binding Status, Converter={x:Static conv:UiConverters.StatusBorder}}">
+                          <TextBlock Text="{Binding Status}" FontSize="10.5"
+                                     Foreground="{Binding Status, Converter={x:Static conv:UiConverters.StatusForeground}}" />
+                        </Border>
+
+                        <TextBlock Grid.Column="3" Text="{Binding ConnectorsSummary}" FontSize="11.5"
+                                   Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+
+                        <Border Grid.Column="4" Classes="badge badge-info" HorizontalAlignment="Left">
+                          <TextBlock Text="{Binding ConfigSource}" FontSize="10" Foreground="{StaticResource AccentTextBrush}" />
+                        </Border>
+
+                        <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="5" HorizontalAlignment="Right" VerticalAlignment="Center">
+                          <Button Classes="btn btn-icon-sm btn-primary" ToolTip.Tip="Configure tunnel"
+                                  Command="{Binding $parent[Window].DataContext.OpenTunnelDetailCommand}"
+                                  CommandParameter="{Binding}">
+                            <ctrl:HugeIcon IconName="settings" Width="13" Height="13" />
+                          </Button>
+                          <Button Classes="btn btn-icon-sm btn-success" ToolTip.Tip="Start local cloudflared.exe"
+                                  Command="{Binding $parent[Window].DataContext.StartLocalCloudflaredCommand}"
+                                  CommandParameter="{Binding}">
+                            <ctrl:HugeIcon IconName="player-play" Width="13" Height="13" />
+                          </Button>
+                          <Button Classes="btn btn-icon-sm" ToolTip.Tip="Install &amp; run token"
+                                  Command="{Binding $parent[Window].DataContext.OpenTunnelInstallTabCommand}"
+                                  CommandParameter="{Binding}">
+                            <ctrl:HugeIcon IconName="terminal-2" Width="13" Height="13" />
+                          </Button>
+                          <Button Classes="btn btn-icon-sm btn-danger" ToolTip.Tip="Delete tunnel"
+                                  Command="{Binding $parent[Window].DataContext.RequestDeleteTunnelCommand}"
+                                  CommandParameter="{Binding}">
+                            <ctrl:HugeIcon IconName="trash" Width="13" Height="13" />
+                          </Button>
+                        </StackPanel>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+
+              <Border Padding="28" IsVisible="{Binding FilteredTunnels.Count, Converter={x:Static conv:UiConverters.IntZeroToBool}}">
+                <TextBlock Text="No Cloudflare Tunnels found. Click '+ Create Tunnel' to spin up a remotely-managed tunnel."
+                           Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center" TextWrapping="Wrap" />
+              </Border>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+
+      <!-- ZERO TRUST ACCESS APPS TAB -->
+      <Border Classes="table-wrap"
+              IsVisible="{Binding ZeroTrustViewTab, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=access}">
+        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+          <StackPanel MinWidth="740">
+            <Border Classes="table-header">
+              <Grid ColumnDefinitions="185,*,125,105,72,88" ColumnSpacing="10">
+                <TextBlock Text="APPLICATION" Classes="th" />
+                <TextBlock Grid.Column="1" Text="DOMAIN" Classes="th" />
+                <TextBlock Grid.Column="2" Text="ACCOUNT" Classes="th" />
+                <TextBlock Grid.Column="3" Text="TYPE" Classes="th" />
+                <TextBlock Grid.Column="4" Text="POLICIES" Classes="th" />
+                <TextBlock Grid.Column="5" Text="SESSION" Classes="th" />
+              </Grid>
+            </Border>
+            <ItemsControl ItemsSource="{Binding AccessApplications}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Classes="table-row">
+                    <Grid ColumnDefinitions="185,*,125,105,72,88" ColumnSpacing="10">
+                      <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Text="{Binding Domain}" Foreground="{StaticResource AccentBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="2" Text="{Binding AccountLabel}" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="3" Text="{Binding Type}" Foreground="{StaticResource TextMutedBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="4" Text="{Binding PolicyCount}" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="5" Text="{Binding SessionDuration}" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Border Padding="26" IsVisible="{Binding AccessApplications.Count, Converter={x:Static conv:UiConverters.IntZeroToBool}}">
+              <TextBlock Text="No Zero Trust Access Applications returned (requires Access: Apps and Policies Read permission)."
+                         Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center" TextWrapping="Wrap" />
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+    </StackPanel>
+
+    <!-- ==================== VIEW B: TUNNEL DETAIL VIEW ==================== -->
+    <StackPanel Spacing="14" IsVisible="{Binding HasSelectedTunnel}">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+        <StackPanel Spacing="4">
+          <WrapPanel Orientation="Horizontal">
+            <Button Classes="btn btn-sm" Margin="0,0,8,0" VerticalAlignment="Center" Content="&lt;- Back" Command="{Binding CloseTunnelDetailCommand}" />
+            <TextBlock Text="{Binding SelectedTunnel.Name}" Classes="page-title" Margin="0,0,8,0" VerticalAlignment="Center" />
+            <Border Classes="badge" VerticalAlignment="Center"
+                    Background="{Binding SelectedTunnel.Status, Converter={x:Static conv:UiConverters.StatusBackground}}"
+                    BorderBrush="{Binding SelectedTunnel.Status, Converter={x:Static conv:UiConverters.StatusBorder}}">
+              <TextBlock Text="{Binding SelectedTunnel.Status}" FontSize="10.5"
+                         Foreground="{Binding SelectedTunnel.Status, Converter={x:Static conv:UiConverters.StatusForeground}}" />
+            </Border>
+          </WrapPanel>
+          <TextBlock FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"><Run Text="Tunnel ID: " /><Run Text="{Binding SelectedTunnel.Id}" /><Run Text="  ·  Connectors: " /><Run Text="{Binding SelectedTunnel.ConnectorsSummary}" /></TextBlock>
+        </StackPanel>
+
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Button Classes="btn btn-success" Command="{Binding StartLocalCloudflaredCommand}" CommandParameter="{Binding SelectedTunnel}">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <ctrl:HugeIcon IconName="player-play" Width="13" Height="13" />
+              <TextBlock Text="Run Local" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Classes="btn btn-danger" IsVisible="{Binding LocalTunnelStatus.IsRunning}"
+                  Command="{Binding StopLocalCloudflaredCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <ctrl:HugeIcon IconName="player-stop" Width="13" Height="13" />
+              <TextBlock Text="Stop" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Classes="btn btn-icon" Command="{Binding RefreshSelectedTunnelDetailCommand}" ToolTip.Tip="Refresh Tunnel">
+            <ctrl:HugeIcon IconName="refresh" Width="14" Height="14" />
+          </Button>
+        </StackPanel>
+      </Grid>
+
+      <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <Button Classes="tab-btn" Content="Public Hostnames (Ingress)"
+                  Classes.active="{Binding TunnelDetailTab, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=hostnames}"
+                  Command="{Binding SetTunnelDetailTabCommand}" CommandParameter="hostnames" />
+          <Button Classes="tab-btn" Content="Private Networks (CIDR)"
+                  Classes.active="{Binding TunnelDetailTab, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=routes}"
+                  Command="{Binding SetTunnelDetailTabCommand}" CommandParameter="routes" />
+          <Button Classes="tab-btn" Content="Connector Token &amp; Local Runner"
+                  Classes.active="{Binding TunnelDetailTab, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=install}"
+                  Command="{Binding SetTunnelDetailTabCommand}" CommandParameter="install" />
+        </StackPanel>
+      </Border>
+
+      <!-- SUB-TAB 1: PUBLIC HOSTNAMES -->
+      <Border Classes="card"
+              IsVisible="{Binding TunnelDetailTab, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=hostnames}">
+        <StackPanel Spacing="12">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <StackPanel Spacing="2">
+              <TextBlock Text="Public Hostnames (Ingress Rules)" Classes="card-title" />
+              <TextBlock Text="Map public subdomains to local services (e.g. http://localhost:8080) with automatic proxied CNAME sync."
+                         FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" />
+            </StackPanel>
+            <Button Grid.Column="1" Classes="btn btn-sm btn-primary" Command="{Binding OpenAddTunnelHostnameModalCommand}" VerticalAlignment="Top">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <ctrl:HugeIcon IconName="plus" Width="12" Height="12" />
+                <TextBlock Text="Add Hostname" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </Grid>
+
+          <Border Classes="table-wrap">
+            <StackPanel>
+              <Border Classes="table-header">
+                <Grid ColumnDefinitions="*,90,*,74" ColumnSpacing="10">
+                    <TextBlock Text="PUBLIC HOSTNAME" Classes="th" />
+                    <TextBlock Grid.Column="1" Text="PATH" Classes="th" />
+                    <TextBlock Grid.Column="2" Text="TARGET SERVICE" Classes="th" />
+                    <TextBlock Grid.Column="3" Text="ACTIONS" Classes="th" HorizontalAlignment="Right" />
+                  </Grid>
+                </Border>
+                <ItemsControl ItemsSource="{Binding ActiveTunnelIngress}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Border Classes="table-row">
+                        <Grid ColumnDefinitions="*,90,*,74" ColumnSpacing="10">
+                          <TextBlock Text="{Binding Hostname}" Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="1" Text="{Binding Path, TargetNullValue='*'}" Foreground="{StaticResource TextMutedBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="2" Text="{Binding Service}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                          <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="5" HorizontalAlignment="Right">
+                            <Button Classes="btn btn-icon-sm" ToolTip.Tip="Edit public hostname"
+                                    Command="{Binding $parent[Window].DataContext.OpenEditTunnelHostnameModalCommand}"
+                                    CommandParameter="{Binding}">
+                              <ctrl:HugeIcon IconName="edit" Width="13" Height="13" />
+                            </Button>
+                            <Button Classes="btn btn-icon-sm btn-danger" ToolTip.Tip="Delete public hostname"
+                                    Command="{Binding $parent[Window].DataContext.RequestDeleteTunnelHostnameCommand}"
+                                    CommandParameter="{Binding}">
+                              <ctrl:HugeIcon IconName="trash" Width="13" Height="13" />
+                            </Button>
+                          </StackPanel>
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Border Padding="24" IsVisible="{Binding ActiveTunnelIngress.Count, Converter={x:Static conv:UiConverters.IntZeroToBool}}">
+                  <TextBlock Text="No Public Hostnames configured yet. Click '+ Add Hostname' to publish a service."
+                             Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center" />
+                </Border>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </Border>
+
+      <!-- SUB-TAB 2: PRIVATE CIDR ROUTES -->
+      <Border Classes="card"
+              IsVisible="{Binding TunnelDetailTab, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=routes}">
+        <StackPanel Spacing="12">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <StackPanel Spacing="2">
+              <TextBlock Text="Private Network CIDR Routes" Classes="card-title" />
+              <TextBlock Text="Route private LAN IP ranges (RFC1918) through this tunnel for Cloudflare WARP users."
+                         FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" />
+            </StackPanel>
+            <Button Grid.Column="1" Classes="btn btn-sm btn-primary" Command="{Binding OpenAddTunnelRouteModalCommand}" VerticalAlignment="Top">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <ctrl:HugeIcon IconName="plus" Width="12" Height="12" />
+                <TextBlock Text="Add CIDR Route" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </Grid>
+
+          <Border Classes="table-wrap">
+            <StackPanel>
+              <Border Classes="table-header">
+                <Grid ColumnDefinitions="190,*,58" ColumnSpacing="10">
+                  <TextBlock Text="CIDR NETWORK" Classes="th" />
+                  <TextBlock Grid.Column="1" Text="COMMENT" Classes="th" />
+                  <TextBlock Grid.Column="2" Text="ACTIONS" Classes="th" HorizontalAlignment="Right" />
+                </Grid>
+              </Border>
+              <ItemsControl ItemsSource="{Binding ActiveTunnelRoutes}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border Classes="table-row">
+                      <Grid ColumnDefinitions="190,*,58" ColumnSpacing="10">
+                        <TextBlock Text="{Binding Network}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding Comment, Converter={x:Static conv:UiConverters.EmptyToDash}}" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <Button Grid.Column="2" Classes="btn btn-icon-sm btn-danger" HorizontalAlignment="Right"
+                                ToolTip.Tip="Delete CIDR route"
+                                Command="{Binding $parent[Window].DataContext.RequestDeleteTunnelRouteCommand}"
+                                CommandParameter="{Binding}">
+                          <ctrl:HugeIcon IconName="trash" Width="13" Height="13" />
+                        </Button>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <Border Padding="24" IsVisible="{Binding ActiveTunnelRoutes.Count, Converter={x:Static conv:UiConverters.IntZeroToBool}}">
+                <TextBlock Text="No private CIDR routes assigned to this tunnel." Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center" />
+              </Border>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </Border>
+
+      <!-- SUB-TAB 3: CONNECTOR TOKEN & INSTALL -->
+      <Border Classes="card"
+              IsVisible="{Binding TunnelDetailTab, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=install}">
+        <StackPanel Spacing="12">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <StackPanel Spacing="2">
+              <TextBlock Text="cloudflared Connector &amp; Install Commands" Classes="card-title" />
+              <TextBlock Text="Run cloudflared locally right inside DomaiNation or copy commands for your server."
+                         FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" />
+            </StackPanel>
+            <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
+              <Button Classes="btn btn-sm" Margin="0,0,6,6" Content="Reveal Token" Command="{Binding ToggleRevealTunnelTokenCommand}" />
+              <Button Classes="btn btn-sm" Margin="0,0,6,6" Command="{Binding CopyTunnelTokenCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <ctrl:HugeIcon IconName="copy" Width="12" Height="12" />
+                  <TextBlock Text="Copy Token" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Classes="btn btn-sm btn-primary" Margin="0,0,0,6" Command="{Binding CopyInstallCommandCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <ctrl:HugeIcon IconName="copy" Width="12" Height="12" />
+                  <TextBlock Text="Copy Command" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </WrapPanel>
+          </Grid>
+
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Button Classes="pill" Content="Windows" Command="{Binding SetInstallOsTabCommand}" CommandParameter="windows"
+                    Classes.active="{Binding InstallOsTab, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=windows}" />
+            <Button Classes="pill" Content="Docker" Command="{Binding SetInstallOsTabCommand}" CommandParameter="docker"
+                    Classes.active="{Binding InstallOsTab, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=docker}" />
+            <Button Classes="pill" Content="Linux" Command="{Binding SetInstallOsTabCommand}" CommandParameter="linux"
+                    Classes.active="{Binding InstallOsTab, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=linux}" />
+            <Button Classes="pill" Content="macOS" Command="{Binding SetInstallOsTabCommand}" CommandParameter="macos"
+                    Classes.active="{Binding InstallOsTab, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=macos}" />
+          </StackPanel>
+
+          <Border Background="{StaticResource BgInputBrush}" BorderBrush="{StaticResource BorderBrush}"
+                  BorderThickness="1" CornerRadius="6" Padding="14,12">
+            <TextBlock Text="{Binding InstallCommandPreview}" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}" />
+          </Border>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </StackPanel>
+</UserControl>
