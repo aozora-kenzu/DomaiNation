@@ -262,9 +262,8 @@ public sealed partial class MainWindowViewModel
     private async Task OpenTunnelDetailAsync(CloudflareTunnelInfo? tunnel)
     {
         if (tunnel is null) return;
+        ResetSelectedTunnelDetails();
         SelectedTunnel = tunnel;
-        SelectedTunnelToken = string.Empty;
-        IsTunnelTokenRevealed = false;
         TunnelDetailTab = "hostnames";
 
         await RefreshSelectedTunnelDetailAsync();
@@ -274,28 +273,39 @@ public sealed partial class MainWindowViewModel
     private async Task OpenTunnelInstallTabAsync(CloudflareTunnelInfo? tunnel)
     {
         if (tunnel is null) return;
+        ResetSelectedTunnelDetails();
         SelectedTunnel = tunnel;
         TunnelDetailTab = "install";
         await RefreshSelectedTunnelDetailAsync();
+    }
+
+    private void ResetSelectedTunnelDetails()
+    {
+        SelectedTunnelConfig = null;
+        SelectedTunnelToken = string.Empty;
+        IsTunnelTokenRevealed = false;
+        ActiveTunnelIngress.Clear();
+        ActiveTunnelRoutes.Clear();
     }
 
     [RelayCommand]
     private void CloseTunnelDetail()
     {
         SelectedTunnel = null;
-        SelectedTunnelConfig = null;
-        ActiveTunnelIngress.Clear();
-        ActiveTunnelRoutes.Clear();
+        ResetSelectedTunnelDetails();
     }
 
     [RelayCommand]
     private async Task RefreshSelectedTunnelDetailAsync()
     {
         if (SelectedTunnel is null) return;
-        await RunBusyAsync($"Loading configuration for tunnel '{SelectedTunnel.Name}'...", async () =>
+        var tunnelSnapshot = SelectedTunnel;
+        await RunBusyAsync($"Loading configuration for tunnel '{tunnelSnapshot.Name}'...", async () =>
         {
-            var (_, token) = ResolveAccountAndToken(SelectedTunnel.AccountRecordId);
-            var cfg = await _cf.GetTunnelConfigAsync(token, SelectedTunnel.CfAccountId, SelectedTunnel.Id);
+            var (_, token) = ResolveAccountAndToken(tunnelSnapshot.AccountRecordId);
+            var cfg = await _cf.GetTunnelConfigAsync(token, tunnelSnapshot.CfAccountId, tunnelSnapshot.Id);
+            if (SelectedTunnel?.Id != tunnelSnapshot.Id) return;
+
             SelectedTunnelConfig = cfg;
 
             ActiveTunnelIngress.Clear();
@@ -303,7 +313,8 @@ public sealed partial class MainWindowViewModel
 
             try
             {
-                var routes = await _cf.ListTunnelRoutesAsync(token, SelectedTunnel.CfAccountId, SelectedTunnel.Id);
+                var routes = await _cf.ListTunnelRoutesAsync(token, tunnelSnapshot.CfAccountId, tunnelSnapshot.Id);
+                if (SelectedTunnel?.Id != tunnelSnapshot.Id) return;
                 ActiveTunnelRoutes.Clear();
                 foreach (var rt in routes) ActiveTunnelRoutes.Add(rt);
             }
@@ -314,7 +325,9 @@ public sealed partial class MainWindowViewModel
 
             try
             {
-                SelectedTunnelToken = await _cf.GetTunnelTokenAsync(token, SelectedTunnel.CfAccountId, SelectedTunnel.Id);
+                var tunnelToken = await _cf.GetTunnelTokenAsync(token, tunnelSnapshot.CfAccountId, tunnelSnapshot.Id);
+                if (SelectedTunnel?.Id != tunnelSnapshot.Id) return;
+                SelectedTunnelToken = tunnelToken;
             }
             catch
             {
@@ -352,7 +365,7 @@ public sealed partial class MainWindowViewModel
             ShowToast("Tunnel token is not available.", "warning");
             return;
         }
-        await CopyTextAsync(SelectedTunnelToken);
+        await CopySensitiveTextAsync(SelectedTunnelToken, "Tunnel token");
     }
 
     [RelayCommand]
@@ -366,7 +379,7 @@ public sealed partial class MainWindowViewModel
             "macos" => $"sudo cloudflared service install {rawTok}",
             _ => $"cloudflared.exe tunnel --no-autoupdate run --token {rawTok}"
         };
-        await CopyTextAsync(cmd);
+        await CopySensitiveTextAsync(cmd, "Install command");
     }
 
     [RelayCommand]
@@ -564,18 +577,25 @@ public sealed partial class MainWindowViewModel
                     if (existingRec is not null && existingRec.Type.Equals("CNAME", StringComparison.OrdinalIgnoreCase))
                     {
                         await _cf.UpdateDnsRecordAsync(token, matchingZone.ZoneId, existingRec.Id, dnsReq);
+                        dnsSyncedNote = " + DNS CNAME updated";
                     }
                     else if (existingRec is null)
                     {
                         await _cf.CreateDnsRecordAsync(token, matchingZone.ZoneId, dnsReq);
+                        dnsSyncedNote = " + DNS CNAME created";
                     }
-
-                    dnsSyncedNote = " + DNS CNAME synced";
+                    else
+                    {
+                        dnsSyncedNote = $" (DNS skipped: existing {existingRec.Type} record conflicts)";
+                        _logger.Warn("Tunnels", $"Skipped CNAME sync for {host} because an existing {existingRec.Type} record already exists.");
+                    }
                 }
             }
 
             TunnelHostnameModal = null;
-            ShowToast($"Saved Public Hostname {host}{dnsSyncedNote}.", "success");
+            ShowToast(
+                $"Saved Public Hostname {host}{dnsSyncedNote}.",
+                dnsSyncedNote.Contains("conflicts", StringComparison.OrdinalIgnoreCase) ? "warning" : "success");
             await RefreshSelectedTunnelDetailAsync();
         }
         catch (Exception ex)
@@ -1001,6 +1021,12 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private async Task SaveSettingsAsync()
     {
+        if (Settings.AutoRefreshIntervalSeconds < 0)
+        {
+            Settings.AutoRefreshIntervalSeconds = 0;
+        }
+
+        ApplyApiTimeoutSetting();
         await _storage.SaveSettingsAsync(Settings);
         RefreshDetectedCloudflared();
         StartAutoRefreshLoop();
@@ -1027,10 +1053,14 @@ public sealed partial class MainWindowViewModel
 
     private void StartAutoRefreshLoop()
     {
-        _autoRefreshCts?.Cancel();
-        _autoRefreshCts = null;
+        var previous = Interlocked.Exchange(ref _autoRefreshCts, null);
+        if (previous is not null)
+        {
+            try { previous.Cancel(); } catch { }
+            previous.Dispose();
+        }
 
-        if (Settings.AutoRefreshIntervalSeconds < 30) return;
+        if (_disposed || Settings.AutoRefreshIntervalSeconds < 30) return;
 
         var cts = new CancellationTokenSource();
         _autoRefreshCts = cts;
@@ -1043,6 +1073,7 @@ public sealed partial class MainWindowViewModel
             {
                 while (await timer.WaitForNextTickAsync(cts.Token))
                 {
+                    if (_disposed) break;
                     if (Accounts.Count > 0 && !IsBusy)
                     {
                         await Dispatcher.UIThread.InvokeAsync(SyncAllZonesAsync);

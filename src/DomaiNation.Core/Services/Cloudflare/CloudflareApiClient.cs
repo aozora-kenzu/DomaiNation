@@ -1,4 +1,5 @@
 using System.Net.Http.Headers;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -19,12 +20,20 @@ public sealed class CloudflareApiClient : ICloudflareApiClient
     private readonly HttpClient _http;
     private readonly ActivityLogService? _logger;
     private readonly string _baseUrl;
+    private readonly string _userAgentHeader;
+
+    public TimeSpan RequestTimeout { get; set; } = TimeSpan.FromSeconds(25);
 
     public CloudflareApiClient(HttpClient httpClient, ActivityLogService? logger = null, string? baseUrl = null)
     {
         _http = httpClient;
         _logger = logger;
         _baseUrl = (baseUrl ?? DefaultBaseUrl).TrimEnd('/');
+
+        var ver = Assembly.GetEntryAssembly()?.GetName().Version
+                  ?? Assembly.GetExecutingAssembly().GetName().Version;
+        var verStr = ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "1.0.0";
+        _userAgentHeader = $"DomaiNation/{verStr}";
     }
 
     // ==================== CORE HTTP ENGINE ====================
@@ -51,7 +60,7 @@ public sealed class CloudflareApiClient : ICloudflareApiClient
         req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         if (!req.Headers.UserAgent.Any())
         {
-            req.Headers.UserAgent.ParseAdd("DomaiNation/1.0.0");
+            req.Headers.UserAgent.ParseAdd(_userAgentHeader);
         }
 
         if (rawContent is not null)
@@ -66,16 +75,22 @@ public sealed class CloudflareApiClient : ICloudflareApiClient
 
         _logger?.Info("CF-API", $"{method.Method} {endpoint}", token);
 
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        if (RequestTimeout > TimeSpan.Zero && RequestTimeout != Timeout.InfiniteTimeSpan)
+        {
+            timeoutCts.CancelAfter(RequestTimeout);
+        }
+
         HttpResponseMessage response;
         try
         {
-            response = await _http.SendAsync(req, ct).ConfigureAwait(false);
+            response = await _http.SendAsync(req, timeoutCts.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             throw;
         }
-        catch (TaskCanceledException)
+        catch (OperationCanceledException)
         {
             if (!suppressErrorLog)
             {
@@ -94,7 +109,23 @@ public sealed class CloudflareApiClient : ICloudflareApiClient
 
         using (response)
         {
-            var rawText = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            string rawText;
+            try
+            {
+                rawText = await response.Content.ReadAsStringAsync(timeoutCts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (OperationCanceledException)
+            {
+                if (!suppressErrorLog)
+                {
+                    _logger?.Error("CF-API", $"Timeout reading response for {method.Method} {endpoint}", token);
+                }
+                throw new CloudflareApiException("Cloudflare API request timed out.", 504);
+            }
 
             // Tangani respons kosong 204 No Content / 2xx dengan aman
             if (response.IsSuccessStatusCode && string.IsNullOrWhiteSpace(rawText))
@@ -328,23 +359,36 @@ public sealed class CloudflareApiClient : ICloudflareApiClient
             verifyError = ex;
         }
 
-        // Ambil daftar akun jika token memiliki Account:Read
+        // Ambil daftar akun jika token memiliki Account:Read (dengan pagination)
         var accounts = new List<CfRemoteAccount>();
         try
         {
-            var accRoot = await SendJsonAsync(apiToken, HttpMethod.Get, "/accounts?per_page=50", suppressErrorLog: true, ct: ct).ConfigureAwait(false);
-            if (TryGetResultArray(accRoot, out var accArr))
+            var page = 1;
+            var totalPages = 1;
+            while (page <= totalPages && page <= 20)
             {
-                foreach (var a in accArr.EnumerateArray())
+                var accRoot = await SendJsonAsync(apiToken, HttpMethod.Get, $"/accounts?per_page=50&page={page}", suppressErrorLog: true, ct: ct).ConfigureAwait(false);
+                if (TryGetResultArray(accRoot, out var accArr))
                 {
-                    var id = GetStr(a, "id");
-                    var name = GetStr(a, "name", id);
-                    if (!string.IsNullOrWhiteSpace(id))
+                    foreach (var a in accArr.EnumerateArray())
                     {
-                        accounts.Add(new CfRemoteAccount { Id = id, Name = name });
+                        var id = GetStr(a, "id");
+                        var name = GetStr(a, "name", id);
+                        if (!string.IsNullOrWhiteSpace(id) &&
+                            accounts.All(existing => !string.Equals(existing.Id, id, StringComparison.OrdinalIgnoreCase)))
+                        {
+                            accounts.Add(new CfRemoteAccount { Id = id, Name = name });
+                        }
                     }
                 }
+
+                totalPages = GetTotalPages(accRoot);
+                page++;
             }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
         }
         catch
         {
@@ -618,23 +662,33 @@ public sealed class CloudflareApiClient : ICloudflareApiClient
 
         // Cloudflare mensyaratkan TTL = 1 (Auto) ketika Proxied = true
         var ttl = isProxied ? 1 : (req.Ttl <= 1 ? 1 : req.Ttl);
+        var content = req.Content.Trim();
 
         var payload = new Dictionary<string, object>
         {
             ["type"] = type,
             ["name"] = req.Name.Trim(),
-            ["content"] = req.Content.Trim(),
             ["ttl"] = ttl
         };
+
+        // Cloudflare API v4 mensyaratkan objek terstruktur "data" untuk tipe SRV, CAA, HTTPS, dan SVCB
+        if (TryBuildStructuredDnsData(type, content, req.Priority, out var dataObj))
+        {
+            payload["data"] = dataObj;
+        }
+        else
+        {
+            payload["content"] = content;
+
+            if (req.Priority.HasValue && type == "MX")
+            {
+                payload["priority"] = req.Priority.Value;
+            }
+        }
 
         if (req.Proxied.HasValue && DnsRecordUpsertRequest.IsProxiableType(type))
         {
             payload["proxied"] = isProxied;
-        }
-
-        if (req.Priority.HasValue && type is "MX" or "SRV")
-        {
-            payload["priority"] = req.Priority.Value;
         }
 
         if (req.Comment is not null)
@@ -643,6 +697,89 @@ public sealed class CloudflareApiClient : ICloudflareApiClient
         }
 
         return payload;
+    }
+
+    private static bool TryBuildStructuredDnsData(string type, string content, int? priority, out Dictionary<string, object> data)
+    {
+        data = [];
+        var parts = content.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
+
+        switch (type)
+        {
+            case "SRV":
+            {
+                // Format didukung: "weight port target" (priority diambil dari field Priority) atau "priority weight port target"
+                if (parts.Length >= 4 &&
+                    int.TryParse(parts[0], out var srvPrio) &&
+                    int.TryParse(parts[1], out var srvWeight) &&
+                    int.TryParse(parts[2], out var srvPort))
+                {
+                    data["priority"] = srvPrio;
+                    data["weight"] = srvWeight;
+                    data["port"] = srvPort;
+                    data["target"] = parts[3].TrimEnd('.');
+                    return true;
+                }
+
+                if (parts.Length >= 3 &&
+                    int.TryParse(parts[0], out var w) &&
+                    int.TryParse(parts[1], out var p))
+                {
+                    data["priority"] = priority ?? 10;
+                    data["weight"] = w;
+                    data["port"] = p;
+                    data["target"] = parts[2].TrimEnd('.');
+                    return true;
+                }
+
+                throw new CloudflareApiException(
+                    "SRV record content must follow 'weight port target' (e.g. '10 5060 sip.example.com') or 'priority weight port target'.",
+                    400);
+            }
+
+            case "CAA":
+            {
+                // Format: "<flags> <tag> <value>" (misal: 0 issue "letsencrypt.org")
+                if (parts.Length >= 3 && int.TryParse(parts[0], out var flags))
+                {
+                    var tag = parts[1].Trim().ToLowerInvariant();
+                    var rawVal = string.Join(" ", parts.Skip(2)).Trim();
+                    if (rawVal.Length >= 2 && rawVal.StartsWith('"') && rawVal.EndsWith('"'))
+                    {
+                        rawVal = rawVal[1..^1];
+                    }
+
+                    data["flags"] = flags;
+                    data["tag"] = tag;
+                    data["value"] = rawVal;
+                    return true;
+                }
+
+                throw new CloudflareApiException(
+                    "CAA record content must follow '<flags> <tag> <value>' (e.g. '0 issue letsencrypt.org').",
+                    400);
+            }
+
+            case "HTTPS":
+            case "SVCB":
+            {
+                // Format: "<priority> <target> [params]" (misal: 1 . alpn="h2,h3")
+                if (parts.Length >= 2 && int.TryParse(parts[0], out var svcPrio))
+                {
+                    data["priority"] = svcPrio;
+                    data["target"] = parts[1].Trim();
+                    data["value"] = parts.Length > 2 ? string.Join(" ", parts.Skip(2)).Trim() : string.Empty;
+                    return true;
+                }
+
+                throw new CloudflareApiException(
+                    $"{type} record content must follow '<priority> <target> [params]' (e.g. '1 . alpn=\"h2,h3\"').",
+                    400);
+            }
+
+            default:
+                return false;
+        }
     }
 
     public async Task<DnsRecordInfo> CreateDnsRecordAsync(string apiToken, string zoneId, DnsRecordUpsertRequest request, CancellationToken ct = default)
@@ -714,21 +851,55 @@ public sealed class CloudflareApiClient : ICloudflareApiClient
     public async Task<string> ExportDnsBindAsync(string apiToken, string zoneId, CancellationToken ct = default)
     {
         var token = DpapiTokenProtector.NormalizeRawToken(apiToken);
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            throw new CloudflareApiException("Cloudflare API Token is empty.", 401);
+        }
+
         var endpoint = $"/zones/{Uri.EscapeDataString(zoneId)}/dns_records/export";
         using var req = new HttpRequestMessage(HttpMethod.Get, $"{_baseUrl}{endpoint}");
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        req.Headers.UserAgent.ParseAdd("DomaiNation/1.0.0");
+        req.Headers.UserAgent.ParseAdd(_userAgentHeader);
 
         _logger?.Info("CF-API", $"GET {endpoint}", token);
-        using var resp = await _http.SendAsync(req, ct).ConfigureAwait(false);
-        var text = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-        if (!resp.IsSuccessStatusCode)
+
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        if (RequestTimeout > TimeSpan.Zero && RequestTimeout != Timeout.InfiniteTimeSpan)
         {
-            throw new CloudflareApiException($"Failed to export DNS BIND file (HTTP {(int)resp.StatusCode}).", (int)resp.StatusCode);
+            timeoutCts.CancelAfter(RequestTimeout);
         }
 
-        _logger?.Ok("CF-API", $"Exported BIND zone file for {zoneId}.", token);
-        return text;
+        HttpResponseMessage resp;
+        try
+        {
+            resp = await _http.SendAsync(req, timeoutCts.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (OperationCanceledException)
+        {
+            _logger?.Error("CF-API", $"Timeout on GET {endpoint}", token);
+            throw new CloudflareApiException("Cloudflare API request timed out while exporting BIND zone file.", 504);
+        }
+        catch (HttpRequestException ex)
+        {
+            _logger?.Error("CF-API", $"Network error on GET {endpoint}: {ex.Message}", token);
+            throw new CloudflareApiException($"Network error exporting BIND zone file: {ex.Message}", 502);
+        }
+
+        using (resp)
+        {
+            var text = await resp.Content.ReadAsStringAsync(timeoutCts.Token).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode)
+            {
+                throw new CloudflareApiException($"Failed to export DNS BIND file (HTTP {(int)resp.StatusCode}).", (int)resp.StatusCode);
+            }
+
+            _logger?.Ok("CF-API", $"Exported BIND zone file for {zoneId}.", token);
+            return text;
+        }
     }
 
     public async Task<DnsBindImportResult> ImportDnsBindAsync(string apiToken, string zoneId, string bindContent, bool proxied = false, CancellationToken ct = default)
@@ -1101,23 +1272,37 @@ public sealed class CloudflareApiClient : ICloudflareApiClient
         var list = new List<IpAccessRuleInfo>();
         try
         {
-            var root = await SendJsonAsync(apiToken, HttpMethod.Get, $"/zones/{Uri.EscapeDataString(zoneId)}/firewall/access_rules/rules?per_page=100", suppressErrorLog: true, ct: ct).ConfigureAwait(false);
-            if (TryGetResultArray(root, out var arr))
+            var page = 1;
+            var totalPages = 1;
+            while (page <= totalPages && page <= 20)
             {
-                foreach (var r in arr.EnumerateArray())
+                var root = await SendJsonAsync(
+                    apiToken,
+                    HttpMethod.Get,
+                    $"/zones/{Uri.EscapeDataString(zoneId)}/firewall/access_rules/rules?per_page=100&page={page}",
+                    suppressErrorLog: true,
+                    ct: ct).ConfigureAwait(false);
+
+                if (TryGetResultArray(root, out var arr))
                 {
-                    if (r.ValueKind != JsonValueKind.Object) continue;
-                    var hasCfg = r.TryGetProperty("configuration", out var cfg) && cfg.ValueKind == JsonValueKind.Object;
-                    list.Add(new IpAccessRuleInfo
+                    foreach (var r in arr.EnumerateArray())
                     {
-                        Id = GetStr(r, "id"),
-                        Mode = GetStr(r, "mode", "block"),
-                        Target = hasCfg ? GetStr(cfg, "target", "ip") : "ip",
-                        Value = hasCfg ? GetStr(cfg, "value") : string.Empty,
-                        Notes = GetStr(r, "notes"),
-                        CreatedOn = GetNullableStr(r, "created_on")
-                    });
+                        if (r.ValueKind != JsonValueKind.Object) continue;
+                        var hasCfg = r.TryGetProperty("configuration", out var cfg) && cfg.ValueKind == JsonValueKind.Object;
+                        list.Add(new IpAccessRuleInfo
+                        {
+                            Id = GetStr(r, "id"),
+                            Mode = GetStr(r, "mode", "block"),
+                            Target = hasCfg ? GetStr(cfg, "target", "ip") : "ip",
+                            Value = hasCfg ? GetStr(cfg, "value") : string.Empty,
+                            Notes = GetStr(r, "notes"),
+                            CreatedOn = GetNullableStr(r, "created_on")
+                        });
+                    }
                 }
+
+                totalPages = GetTotalPages(root);
+                page++;
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -1386,22 +1571,31 @@ public sealed class CloudflareApiClient : ICloudflareApiClient
 
     public async Task<List<CloudflareTunnelInfo>> ListTunnelsAsync(string apiToken, string cfAccountId, CloudflareAccountRecord account, CancellationToken ct = default)
     {
-        var root = await SendJsonAsync(
-            apiToken,
-            HttpMethod.Get,
-            $"/accounts/{Uri.EscapeDataString(cfAccountId)}/cfd_tunnel?is_deleted=false&per_page=100",
-            ct: ct).ConfigureAwait(false);
-
         var list = new List<CloudflareTunnelInfo>();
-        if (TryGetResultArray(root, out var arr))
+        var page = 1;
+        var totalPages = 1;
+
+        while (page <= totalPages && page <= 20)
         {
-            foreach (var item in arr.EnumerateArray())
+            var root = await SendJsonAsync(
+                apiToken,
+                HttpMethod.Get,
+                $"/accounts/{Uri.EscapeDataString(cfAccountId)}/cfd_tunnel?is_deleted=false&per_page=100&page={page}",
+                ct: ct).ConfigureAwait(false);
+
+            if (TryGetResultArray(root, out var arr))
             {
-                if (item.ValueKind == JsonValueKind.Object)
+                foreach (var item in arr.EnumerateArray())
                 {
-                    list.Add(MapTunnel(item, cfAccountId, account));
+                    if (item.ValueKind == JsonValueKind.Object)
+                    {
+                        list.Add(MapTunnel(item, cfAccountId, account));
+                    }
                 }
             }
+
+            totalPages = GetTotalPages(root);
+            page++;
         }
 
         _logger?.Ok("CF-API", $"Loaded {list.Count} tunnel(s) for '{account.Label}'.", apiToken);
@@ -1638,36 +1832,45 @@ public sealed class CloudflareApiClient : ICloudflareApiClient
 
     public async Task<List<TunnelRouteInfo>> ListTunnelRoutesAsync(string apiToken, string cfAccountId, string? tunnelId = null, CancellationToken ct = default)
     {
-        var qs = "is_deleted=false&per_page=100";
-        if (!string.IsNullOrWhiteSpace(tunnelId))
-        {
-            qs += $"&tunnel_id={Uri.EscapeDataString(tunnelId)}";
-        }
-
-        var root = await SendJsonAsync(
-            apiToken,
-            HttpMethod.Get,
-            $"/accounts/{Uri.EscapeDataString(cfAccountId)}/teamnet/routes?{qs}",
-            suppressErrorLog: true,
-            ct: ct).ConfigureAwait(false);
-
         var list = new List<TunnelRouteInfo>();
-        if (TryGetResultArray(root, out var arr))
+        var page = 1;
+        var totalPages = 1;
+
+        while (page <= totalPages && page <= 20)
         {
-            foreach (var r in arr.EnumerateArray())
+            var qs = $"is_deleted=false&per_page=100&page={page}";
+            if (!string.IsNullOrWhiteSpace(tunnelId))
             {
-                if (r.ValueKind != JsonValueKind.Object) continue;
-                list.Add(new TunnelRouteInfo
-                {
-                    Id = GetStr(r, "id"),
-                    Network = GetStr(r, "network"),
-                    TunnelId = GetStr(r, "tunnel_id"),
-                    TunnelName = GetNullableStr(r, "tunnel_name"),
-                    Comment = GetStr(r, "comment"),
-                    VirtualNetworkId = GetNullableStr(r, "virtual_network_id"),
-                    CreatedAt = GetStr(r, "created_at")
-                });
+                qs += $"&tunnel_id={Uri.EscapeDataString(tunnelId)}";
             }
+
+            var root = await SendJsonAsync(
+                apiToken,
+                HttpMethod.Get,
+                $"/accounts/{Uri.EscapeDataString(cfAccountId)}/teamnet/routes?{qs}",
+                suppressErrorLog: true,
+                ct: ct).ConfigureAwait(false);
+
+            if (TryGetResultArray(root, out var arr))
+            {
+                foreach (var r in arr.EnumerateArray())
+                {
+                    if (r.ValueKind != JsonValueKind.Object) continue;
+                    list.Add(new TunnelRouteInfo
+                    {
+                        Id = GetStr(r, "id"),
+                        Network = GetStr(r, "network"),
+                        TunnelId = GetStr(r, "tunnel_id"),
+                        TunnelName = GetNullableStr(r, "tunnel_name"),
+                        Comment = GetStr(r, "comment"),
+                        VirtualNetworkId = GetNullableStr(r, "virtual_network_id"),
+                        CreatedAt = GetStr(r, "created_at")
+                    });
+                }
+            }
+
+            totalPages = GetTotalPages(root);
+            page++;
         }
 
         return list;
@@ -1721,36 +1924,44 @@ public sealed class CloudflareApiClient : ICloudflareApiClient
         var list = new List<ZeroTrustAccessAppInfo>();
         try
         {
-            var root = await SendJsonAsync(
-                apiToken,
-                HttpMethod.Get,
-                $"/accounts/{Uri.EscapeDataString(cfAccountId)}/access/apps?per_page=100",
-                suppressErrorLog: true,
-                ct: ct).ConfigureAwait(false);
-
-            if (TryGetResultArray(root, out var arr))
+            var page = 1;
+            var totalPages = 1;
+            while (page <= totalPages && page <= 20)
             {
-                foreach (var app in arr.EnumerateArray())
-                {
-                    if (app.ValueKind != JsonValueKind.Object) continue;
-                    var policyCount = 0;
-                    if (app.TryGetProperty("policies", out var pol) && pol.ValueKind == JsonValueKind.Array)
-                    {
-                        policyCount = pol.GetArrayLength();
-                    }
+                var root = await SendJsonAsync(
+                    apiToken,
+                    HttpMethod.Get,
+                    $"/accounts/{Uri.EscapeDataString(cfAccountId)}/access/apps?per_page=100&page={page}",
+                    suppressErrorLog: true,
+                    ct: ct).ConfigureAwait(false);
 
-                    list.Add(new ZeroTrustAccessAppInfo
+                if (TryGetResultArray(root, out var arr))
+                {
+                    foreach (var app in arr.EnumerateArray())
                     {
-                        Id = GetStr(app, "id"),
-                        Name = GetStr(app, "name"),
-                        Domain = GetStr(app, "domain"),
-                        Type = GetStr(app, "type", "self_hosted"),
-                        SessionDuration = GetStr(app, "session_duration", "24h"),
-                        PolicyCount = policyCount,
-                        AccountLabel = account.Label,
-                        AccountBadgeColor = account.BadgeColor
-                    });
+                        if (app.ValueKind != JsonValueKind.Object) continue;
+                        var policyCount = 0;
+                        if (app.TryGetProperty("policies", out var pol) && pol.ValueKind == JsonValueKind.Array)
+                        {
+                            policyCount = pol.GetArrayLength();
+                        }
+
+                        list.Add(new ZeroTrustAccessAppInfo
+                        {
+                            Id = GetStr(app, "id"),
+                            Name = GetStr(app, "name"),
+                            Domain = GetStr(app, "domain"),
+                            Type = GetStr(app, "type", "self_hosted"),
+                            SessionDuration = GetStr(app, "session_duration", "24h"),
+                            PolicyCount = policyCount,
+                            AccountLabel = account.Label,
+                            AccountBadgeColor = account.BadgeColor
+                        });
+                    }
                 }
+
+                totalPages = GetTotalPages(root);
+                page++;
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)

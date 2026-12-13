@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Net.Http.Headers;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -23,12 +24,17 @@ public sealed class GitHubUpdateService
     private readonly HttpClient _http;
     private readonly PortablePaths _paths;
     private readonly ActivityLogService? _logger;
+    private readonly string _userAgentVersion;
 
     public GitHubUpdateService(HttpClient httpClient, PortablePaths paths, ActivityLogService? logger = null)
     {
         _http = httpClient;
         _paths = paths;
         _logger = logger;
+
+        var ver = Assembly.GetEntryAssembly()?.GetName().Version
+                  ?? Assembly.GetExecutingAssembly().GetName().Version;
+        _userAgentVersion = ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "1.0.0";
     }
 
     public async Task<UpdateCheckResult> CheckForUpdateAsync(string currentVersion, CancellationToken ct = default)
@@ -95,8 +101,20 @@ public sealed class GitHubUpdateService
                     }
                 }
 
-                // Prioritaskan .exe portable langsung, fallback ke .zip
-                if (!string.IsNullOrWhiteSpace(exeUrl))
+                // Prioritaskan pasangan .exe + .exe.sha256, lalu .zip + .zip.sha256 agar tidak memilih aset tanpa checksum
+                if (!string.IsNullOrWhiteSpace(exeUrl) && !string.IsNullOrWhiteSpace(exeShaUrl))
+                {
+                    result.AssetDownloadUrl = exeUrl;
+                    result.AssetFileName = exeName;
+                    result.Sha256DownloadUrl = exeShaUrl;
+                }
+                else if (!string.IsNullOrWhiteSpace(zipUrl) && !string.IsNullOrWhiteSpace(zipShaUrl))
+                {
+                    result.AssetDownloadUrl = zipUrl;
+                    result.AssetFileName = zipName;
+                    result.Sha256DownloadUrl = zipShaUrl;
+                }
+                else if (!string.IsNullOrWhiteSpace(exeUrl))
                 {
                     result.AssetDownloadUrl = exeUrl;
                     result.AssetFileName = exeName;
@@ -138,11 +156,22 @@ public sealed class GitHubUpdateService
             throw new InvalidOperationException("SHA-256 checksum asset is missing from this release; refusing unverified update.");
         }
 
+        // Sanitasi nama file aset dan versi untuk mencegah path traversal
+        var safeFileName = Path.GetFileName(release.AssetFileName);
+        if (string.IsNullOrWhiteSpace(safeFileName) ||
+            safeFileName != release.AssetFileName ||
+            safeFileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+        {
+            throw new InvalidOperationException($"Invalid release asset filename: '{release.AssetFileName}'.");
+        }
+
+        var safeVersion = NormalizeVersion(release.LatestVersion);
         _paths.EnsureDirectories();
-        var stagingDir = Path.Combine(_paths.UpdatesDirectory, $"v{release.LatestVersion}");
+        var stagingDir = Path.Combine(_paths.UpdatesDirectory, $"v{safeVersion}");
         Directory.CreateDirectory(stagingDir);
 
-        var targetAssetPath = Path.Combine(stagingDir, release.AssetFileName);
+        var targetAssetPath = Path.Combine(stagingDir, safeFileName);
+        var partAssetPath = targetAssetPath + ".part";
 
         progress?.Report(new UpdateProgressInfo { Stage = "Fetching SHA-256 checksum...", Percent = 5 });
         var expectedHashText = await DownloadStringAsync(release.Sha256DownloadUrl, ct).ConfigureAwait(false);
@@ -152,14 +181,23 @@ public sealed class GitHubUpdateService
             throw new InvalidOperationException("Downloaded .sha256 file did not contain a valid SHA-256 hash.");
         }
 
-        progress?.Report(new UpdateProgressInfo { Stage = $"Downloading {release.AssetFileName}...", Percent = 15 });
-        await DownloadFileAsync(release.AssetDownloadUrl, targetAssetPath, progress, ct).ConfigureAwait(false);
+        progress?.Report(new UpdateProgressInfo { Stage = $"Downloading {safeFileName}...", Percent = 15 });
+        try
+        {
+            await DownloadFileAsync(release.AssetDownloadUrl, partAssetPath, progress, ct).ConfigureAwait(false);
+            File.Move(partAssetPath, targetAssetPath, overwrite: true);
+        }
+        catch
+        {
+            try { if (File.Exists(partAssetPath)) File.Delete(partAssetPath); } catch { }
+            throw;
+        }
 
         progress?.Report(new UpdateProgressInfo { Stage = "Verifying SHA-256 integrity...", Percent = 92 });
         var actualHash = await ComputeFileSha256Async(targetAssetPath, ct).ConfigureAwait(false);
         if (!string.Equals(expectedHash, actualHash, StringComparison.OrdinalIgnoreCase))
         {
-            File.Delete(targetAssetPath);
+            try { File.Delete(targetAssetPath); } catch { }
             throw new InvalidOperationException(
                 $"SHA-256 verification failed! Expected {expectedHash[..12]}..., got {actualHash[..12]}....");
         }
@@ -176,7 +214,7 @@ public sealed class GitHubUpdateService
                 ?? throw new FileNotFoundException("DomaiNation.exe was not found inside the downloaded archive.");
         }
 
-        _logger?.Ok("Updater", $"Verified SHA-256 ({actualHash[..16]}...) for {release.AssetFileName}.");
+        _logger?.Ok("Updater", $"Verified SHA-256 ({actualHash[..16]}...) for {safeFileName}.");
         progress?.Report(new UpdateProgressInfo { Stage = "Update verified and ready to apply.", Percent = 100 });
         return stagedExePath;
     }
@@ -189,18 +227,37 @@ public sealed class GitHubUpdateService
         var currentExe = Environment.ProcessPath
             ?? throw new InvalidOperationException("Unable to determine current executable path.");
 
+        var exeName = Path.GetFileName(currentExe);
+        if (string.Equals(exeName, "dotnet.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                "Self-update cannot replace dotnet.exe while running in development host mode. Run the published DomaiNation.exe binary instead.");
+        }
+
         var currentPid = Environment.ProcessId;
         var scriptPath = Path.Combine(_paths.UpdatesDirectory, "apply-update.ps1");
 
         var sb = new StringBuilder();
         sb.AppendLine("param([int]$OldPid, [string]$SourceExe, [string]$TargetExe)");
+        sb.AppendLine("$ErrorActionPreference = 'Stop'");
         sb.AppendLine("for ($i = 0; $i -lt 60; $i++) {");
         sb.AppendLine("    if (-not (Get-Process -Id $OldPid -ErrorAction SilentlyContinue)) { break }");
         sb.AppendLine("    Start-Sleep -Milliseconds 250");
         sb.AppendLine("}");
         sb.AppendLine("Start-Sleep -Milliseconds 300");
-        sb.AppendLine("Copy-Item -Force -Path $SourceExe -Destination $TargetExe");
-        sb.AppendLine("Start-Process -FilePath $TargetExe");
+        sb.AppendLine("$copied = $false");
+        sb.AppendLine("for ($attempt = 0; $attempt -lt 15; $attempt++) {");
+        sb.AppendLine("    try {");
+        sb.AppendLine("        Copy-Item -Force -Path $SourceExe -Destination $TargetExe");
+        sb.AppendLine("        $copied = $true");
+        sb.AppendLine("        break");
+        sb.AppendLine("    } catch {");
+        sb.AppendLine("        Start-Sleep -Milliseconds 300");
+        sb.AppendLine("    }");
+        sb.AppendLine("}");
+        sb.AppendLine("if ($copied) {");
+        sb.AppendLine("    Start-Process -FilePath $TargetExe");
+        sb.AppendLine("}");
 
         File.WriteAllText(scriptPath, sb.ToString(), Encoding.ASCII);
 
@@ -268,7 +325,7 @@ public sealed class GitHubUpdateService
     private async Task<string> DownloadStringAsync(string url, CancellationToken ct)
     {
         using var req = new HttpRequestMessage(HttpMethod.Get, url);
-        req.Headers.UserAgent.Add(new ProductInfoHeaderValue("DomaiNation", "1.0.0"));
+        req.Headers.UserAgent.Add(new ProductInfoHeaderValue("DomaiNation", _userAgentVersion));
         using var resp = await _http.SendAsync(req, ct).ConfigureAwait(false);
         resp.EnsureSuccessStatusCode();
         return await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
@@ -277,7 +334,7 @@ public sealed class GitHubUpdateService
     private async Task DownloadFileAsync(string url, string destinationPath, IProgress<UpdateProgressInfo>? progress, CancellationToken ct)
     {
         using var req = new HttpRequestMessage(HttpMethod.Get, url);
-        req.Headers.UserAgent.Add(new ProductInfoHeaderValue("DomaiNation", "1.0.0"));
+        req.Headers.UserAgent.Add(new ProductInfoHeaderValue("DomaiNation", _userAgentVersion));
         using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
         resp.EnsureSuccessStatusCode();
 

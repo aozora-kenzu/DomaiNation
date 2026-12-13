@@ -36,7 +36,7 @@
           <TextBlock Text="{Binding RevealedPlainToken}" FontSize="12" TextWrapping="Wrap" />
         </StackPanel>
         <Button Grid.Column="1" Classes="btn btn-sm" Content="Copy"
-                Command="{Binding CopyTextCommand}" CommandParameter="{Binding RevealedPlainToken}" VerticalAlignment="Center" />
+                Command="{Binding CopySecretTextCommand}" CommandParameter="{Binding RevealedPlainToken}" VerticalAlignment="Center" />
       </Grid>
     </Border>
 

@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-13
+Security hardening, updater resilience, pagination, and UX stability fixes.
+
+### Security
+- Prevented plaintext API and Tunnel tokens from appearing in clipboard toast previews by introducing masked secret copy handling (`CopySecretTextCommand` / `CopySensitiveTextAsync`).
+- Passed local `cloudflared.exe` tunnel tokens via `TUNNEL_TOKEN` environment variable instead of `--token` CLI arguments so secrets are not exposed in Windows process command lines.
+- Sanitized GitHub release asset filenames against path traversal and blocked replacing `dotnet.exe` when running in development host mode.
+
+### Fixed
+- Fixed race condition and potential `ObjectDisposedException` / `InvalidOperationException` in `LocalCloudflaredRunner` when stopping or failing to launch `cloudflared.exe`.
+- Cleared per-zone state when switching active domains and added a load-state guard before saving Single Redirect Rules to prevent stale cross-domain overwrites.
+- Separated the self-updater `HttpClient` with a 10-minute timeout, prioritized paired asset + `.sha256` release artifacts, staged downloads via `.part` files, and added a 15-attempt retry loop to `apply-update.ps1`.
+- Made temporary API token reveal non-blocking (15s `CancellationTokenSource` timer) so users can hide or switch tokens immediately.
+- Honored Save File Dialog cancellation during DNS/Log exports instead of silently writing fallback files to `./data/exports/`.
+- Validated and chunked custom cache purge URLs into 30-URL batches per Cloudflare API limits.
+- Verified replacement Cloudflare API tokens before mutating in-memory account records when editing accounts.
+- Rolled back `ToggleSwitch` UI state on failed SSL, Bot Fight Mode, or Redirect Rule updates, and warned on non-CNAME conflicts during Tunnel Public Hostname DNS sync.
+- Closed active modals automatically on route navigation (e.g., `Token Guide ->`), auto-focused Command Palette search on `Ctrl+K`, and validated restored window coordinates against active monitors (`Screens.All`).
+- Added structured `data` payload serialization for `SRV`, `CAA`, `HTTPS`, and `SVCB` DNS records, pagination for `/accounts`, IP Access Rules, Tunnels, Teamnet routes, and Access Applications, and enforced `AppSettings.ApiTimeoutSeconds` per request.
+
+### Changed
+- Cached `SolidColorBrush` instances in `UiConverters`, added automatic 5 MB log file rotation (`domaination.log.1`), synchronized window-state file access via `_ioLock`, and implemented `IDisposable` cleanup on `MainWindowViewModel`.
+- Improved DNS Propagation status badges (`OK` / `FAIL` with semantic colors), `HTTPS`/`SVCB` DNS filter pills, and API Token Guide requirement color coding.
+- Synchronized `README.md` portable archive naming (`DomaiNation-v1.0.1-win-x64-portable.zip`) and `AGENTS.md` UI architecture notes.
+
 ## [1.0.0] - 2026-12-13
 Initial portable Windows release for Cloudflare Multi-Account management.
 

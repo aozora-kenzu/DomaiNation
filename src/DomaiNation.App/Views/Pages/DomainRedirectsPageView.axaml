@@ -133,8 +133,12 @@
                   <Border Classes="table-row">
                     <Grid ColumnDefinitions="185,84,80,*" ColumnSpacing="10">
                       <TextBlock Text="{Binding ResolverName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                      <Border Grid.Column="1" Classes="badge badge-info" HorizontalAlignment="Left">
-                        <TextBlock FontSize="10.5" Foreground="{StaticResource AccentTextBrush}" Text="{Binding Success}" />
+                      <Border Grid.Column="1" Classes="badge" HorizontalAlignment="Left"
+                              Background="{Binding Success, Converter={x:Static conv:UiConverters.StatusBackground}}"
+                              BorderBrush="{Binding Success, Converter={x:Static conv:UiConverters.StatusBorder}}">
+                        <TextBlock FontSize="10.5" FontWeight="SemiBold"
+                                   Foreground="{Binding Success, Converter={x:Static conv:UiConverters.StatusForeground}}"
+                                   Text="{Binding Success, Converter={x:Static conv:UiConverters.BoolToOkFail}}" />
                       </Border>
                       <TextBlock Grid.Column="2" FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center"><Run Text="{Binding LatencyMs}" /><Run Text=" ms" /></TextBlock>
                       <TextBlock Grid.Column="3" Text="{Binding AnswersDisplay}" TextWrapping="Wrap"

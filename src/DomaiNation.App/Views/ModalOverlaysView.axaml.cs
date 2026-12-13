@@ -8,4 +8,9 @@ public partial class ModalOverlaysView : UserControl
     {
         InitializeComponent();
     }
+
+    public void FocusCommandPaletteSearch()
+    {
+        PaletteSearchBox?.Focus();
+    }
 }

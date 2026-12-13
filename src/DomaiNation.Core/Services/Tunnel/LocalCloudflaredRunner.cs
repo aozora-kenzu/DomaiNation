@@ -34,13 +34,31 @@ public sealed class LocalCloudflaredRunner : IDisposable
     {
         lock (_sync)
         {
-            var running = _process is not null && !_process.HasExited;
+            var running = false;
+            int? pid = null;
+
+            if (_process is not null)
+            {
+                try
+                {
+                    if (!_process.HasExited)
+                    {
+                        running = true;
+                        pid = _process.Id;
+                    }
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)
+                {
+                    running = false;
+                }
+            }
+
             return new LocalTunnelProcessStatus
             {
                 IsRunning = running,
                 TunnelId = running ? _activeTunnelId : null,
                 TunnelName = running ? _activeTunnelName : null,
-                ProcessId = running ? _process?.Id : null,
+                ProcessId = pid,
                 ExecutablePath = _activeExecutablePath,
                 StartedAt = running ? _startedAt : null
             };
@@ -88,6 +106,30 @@ public sealed class LocalCloudflaredRunner : IDisposable
         return pfCandidates.FirstOrDefault(File.Exists);
     }
 
+    /// <summary>
+    /// Membangun ProcessStartInfo untuk cloudflared dengan token dikirim via environment variable
+    /// TUNNEL_TOKEN agar tidak terekspos di daftar command-line Windows (WMI/Task Manager).
+    /// </summary>
+    internal static ProcessStartInfo BuildStartInfo(string exePath, string tunnelToken)
+    {
+        var cleanToken = tunnelToken.Trim();
+        var psi = new ProcessStartInfo
+        {
+            FileName = exePath,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+
+        psi.ArgumentList.Add("tunnel");
+        psi.ArgumentList.Add("--no-autoupdate");
+        psi.ArgumentList.Add("run");
+        psi.Environment["TUNNEL_TOKEN"] = cleanToken;
+
+        return psi;
+    }
+
     public void StartTunnel(string tunnelId, string tunnelName, string tunnelToken, string? configuredPath = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tunnelToken);
@@ -101,20 +143,9 @@ public sealed class LocalCloudflaredRunner : IDisposable
 
         StopTunnel();
 
-        var psi = new ProcessStartInfo
-        {
-            FileName = exePath,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true
-        };
-
-        psi.ArgumentList.Add("tunnel");
-        psi.ArgumentList.Add("--no-autoupdate");
-        psi.ArgumentList.Add("run");
-        psi.ArgumentList.Add("--token");
-        psi.ArgumentList.Add(tunnelToken.Trim());
+        var cleanToken = tunnelToken.Trim();
+        var tunnelNameSnapshot = tunnelName;
+        var psi = BuildStartInfo(exePath, cleanToken);
 
         var proc = new Process
         {
@@ -126,7 +157,7 @@ public sealed class LocalCloudflaredRunner : IDisposable
         {
             if (!string.IsNullOrWhiteSpace(e.Data))
             {
-                _logger.Cmd("cloudflared", e.Data, _activeSecretToken);
+                _logger.Cmd("cloudflared", e.Data, cleanToken);
             }
         };
 
@@ -137,35 +168,83 @@ public sealed class LocalCloudflaredRunner : IDisposable
                 var lvl = e.Data.Contains("ERR", StringComparison.OrdinalIgnoreCase)
                     ? ActivityLogLevel.Error
                     : ActivityLogLevel.Cmd;
-                _logger.Write(lvl, "cloudflared", e.Data, _activeSecretToken);
+                _logger.Write(lvl, "cloudflared", e.Data, cleanToken);
             }
         };
 
         proc.Exited += (_, _) =>
         {
-            _logger.Warn("cloudflared", $"Local cloudflared process for '{_activeTunnelName}' exited (code {proc.ExitCode}).");
+            bool wasActive;
+            lock (_sync)
+            {
+                wasActive = ReferenceEquals(_process, proc);
+                if (wasActive)
+                {
+                    _process = null;
+                    _activeTunnelId = null;
+                    _activeTunnelName = null;
+                    _activeSecretToken = null;
+                    _startedAt = null;
+                }
+            }
+
+            if (!wasActive)
+            {
+                // Proses sudah dihentikan secara sengaja melalui StopTunnel()
+                return;
+            }
+
+            var exitCodeText = "unknown";
+            try
+            {
+                exitCodeText = proc.ExitCode.ToString();
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)
+            {
+                // Abaikan jika handle proses sudah di-dispose
+            }
+
+            _logger.Warn("cloudflared", $"Local cloudflared process for '{tunnelNameSnapshot}' exited (code {exitCodeText}).", cleanToken);
             RaiseStatusChanged();
+
+            try
+            {
+                proc.Dispose();
+            }
+            catch
+            {
+                // Abaikan error cleanup dispose
+            }
         };
+
+        try
+        {
+            if (!proc.Start())
+            {
+                proc.Dispose();
+                throw new InvalidOperationException("Failed to start cloudflared process.");
+            }
+        }
+        catch
+        {
+            proc.Dispose();
+            throw;
+        }
 
         lock (_sync)
         {
             _activeTunnelId = tunnelId;
-            _activeTunnelName = tunnelName;
-            _activeSecretToken = tunnelToken.Trim();
+            _activeTunnelName = tunnelNameSnapshot;
+            _activeSecretToken = cleanToken;
             _activeExecutablePath = exePath;
             _startedAt = DateTimeOffset.Now;
             _process = proc;
         }
 
-        if (!proc.Start())
-        {
-            throw new InvalidOperationException("Failed to start cloudflared process.");
-        }
-
         proc.BeginOutputReadLine();
         proc.BeginErrorReadLine();
 
-        _logger.Ok("cloudflared", $"Started local tunnel '{tunnelName}' (PID {proc.Id}) via {Path.GetFileName(exePath)}.", _activeSecretToken);
+        _logger.Ok("cloudflared", $"Started local tunnel '{tunnelNameSnapshot}' (PID {proc.Id}) via {Path.GetFileName(exePath)}.", cleanToken);
         RaiseStatusChanged();
     }
 
@@ -189,12 +268,17 @@ public sealed class LocalCloudflaredRunner : IDisposable
         {
             try
             {
+                procToStop.EnableRaisingEvents = false;
                 if (!procToStop.HasExited)
                 {
                     procToStop.Kill(entireProcessTree: true);
                     procToStop.WaitForExit(3000);
                     _logger.Info("cloudflared", $"Stopped local cloudflared tunnel '{name}'.");
                 }
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)
+            {
+                // Proses sudah selesai atau di-dispose
             }
             catch (Exception ex)
             {

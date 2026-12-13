@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ctrl="using:DomaiNation.App.Controls"
+             xmlns:conv="using:DomaiNation.App.Converters"
              x:Class="DomaiNation.App.Views.Pages.ApiTokenGuidePageView">
 
   <StackPanel Spacing="14">
@@ -97,7 +98,7 @@
                           <TextBlock Text="{Binding Access}" FontSize="10.5" Foreground="{StaticResource AccentTextBrush}" />
                         </Border>
                         <TextBlock Grid.Column="3" Text="{Binding RequirementLabel}" FontSize="11"
-                                   Foreground="{StaticResource SuccessBrush}" VerticalAlignment="Center" />
+                                   Foreground="{Binding Required, Converter={x:Static conv:UiConverters.RequiredToBrush}}" VerticalAlignment="Center" />
                         <TextBlock Grid.Column="4" Text="{Binding Purpose}" FontSize="11.5"
                                    Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
                       </Grid>

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Reflection;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
@@ -17,7 +18,9 @@ namespace DomaiNation.App;
 public sealed class App : Application
 {
     private LocalCloudflaredRunner? _cloudflaredRunner;
-    private HttpClient? _sharedHttpClient;
+    private HttpClient? _apiHttpClient;
+    private HttpClient? _updaterHttpClient;
+    private MainWindowViewModel? _mainViewModel;
 
     public override void Initialize()
     {
@@ -35,32 +38,52 @@ public sealed class App : Application
             var logger = new ActivityLogService(paths);
             var protector = new DpapiTokenProtector();
 
-            var handler = new SocketsHttpHandler
+            var ver = Assembly.GetExecutingAssembly().GetName().Version;
+            var appVer = ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "1.0.0";
+            var userAgent = $"DomaiNation/{appVer} (+https://github.com/aozora-kenzu/DomaiNation)";
+
+            var apiHandler = new SocketsHttpHandler
             {
                 AutomaticDecompression = DecompressionMethods.All,
                 PooledConnectionLifetime = TimeSpan.FromMinutes(2),
                 ConnectTimeout = TimeSpan.FromSeconds(15)
             };
 
-            _sharedHttpClient = new HttpClient(handler)
+            // Gunakan Timeout tak terbatas di level HttpClient agar timeout per-request mengikuti AppSettings.ApiTimeoutSeconds
+            _apiHttpClient = new HttpClient(apiHandler)
             {
-                Timeout = TimeSpan.FromSeconds(30)
+                Timeout = Timeout.InfiniteTimeSpan
             };
-            _sharedHttpClient.DefaultRequestHeaders.UserAgent.ParseAdd("DomaiNation/1.0.0 (+https://github.com/aozora-kenzu/DomaiNation)");
+            _apiHttpClient.DefaultRequestHeaders.UserAgent.ParseAdd(userAgent);
 
-            var cfClient = new CloudflareApiClient(_sharedHttpClient, logger);
-            var dnsDiag = new DnsPropagationService(_sharedHttpClient, logger);
+            // HttpClient khusus updater dengan timeout panjang (10 menit) agar unduhan binary portable tidak gagal timeout
+            var updaterHandler = new SocketsHttpHandler
+            {
+                AutomaticDecompression = DecompressionMethods.All,
+                PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+                ConnectTimeout = TimeSpan.FromSeconds(20)
+            };
+            _updaterHttpClient = new HttpClient(updaterHandler)
+            {
+                Timeout = TimeSpan.FromMinutes(10)
+            };
+            _updaterHttpClient.DefaultRequestHeaders.UserAgent.ParseAdd(userAgent);
+
+            var cfClient = new CloudflareApiClient(_apiHttpClient, logger);
+            var dnsDiag = new DnsPropagationService(_apiHttpClient, logger);
             _cloudflaredRunner = new LocalCloudflaredRunner(paths, logger);
-            var updater = new GitHubUpdateService(_sharedHttpClient, paths, logger);
+            var updater = new GitHubUpdateService(_updaterHttpClient, paths, logger);
 
-            var vm = new MainWindowViewModel(storage, logger, protector, cfClient, dnsDiag, _cloudflaredRunner, updater);
-            var window = new MainWindow(vm, storage);
+            _mainViewModel = new MainWindowViewModel(storage, logger, protector, cfClient, dnsDiag, _cloudflaredRunner, updater);
+            var window = new MainWindow(_mainViewModel, storage);
 
             desktop.MainWindow = window;
             desktop.ShutdownRequested += (_, _) =>
             {
+                _mainViewModel?.Dispose();
                 _cloudflaredRunner?.Dispose();
-                _sharedHttpClient?.Dispose();
+                _apiHttpClient?.Dispose();
+                _updaterHttpClient?.Dispose();
             };
         }
 

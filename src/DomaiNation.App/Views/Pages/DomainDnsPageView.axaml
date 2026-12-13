@@ -60,8 +60,12 @@
                 Classes.active="{Binding DnsTypeFilter, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=NS}" />
         <Button Classes="pill" Margin="0,0,4,4" Content="CAA" Command="{Binding SetDnsTypeFilterCommand}" CommandParameter="CAA"
                 Classes.active="{Binding DnsTypeFilter, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=CAA}" />
-        <Button Classes="pill" Margin="0,0,0,4" Content="PTR" Command="{Binding SetDnsTypeFilterCommand}" CommandParameter="PTR"
+        <Button Classes="pill" Margin="0,0,4,4" Content="PTR" Command="{Binding SetDnsTypeFilterCommand}" CommandParameter="PTR"
                 Classes.active="{Binding DnsTypeFilter, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=PTR}" />
+        <Button Classes="pill" Margin="0,0,4,4" Content="HTTPS" Command="{Binding SetDnsTypeFilterCommand}" CommandParameter="HTTPS"
+                Classes.active="{Binding DnsTypeFilter, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=HTTPS}" />
+        <Button Classes="pill" Margin="0,0,0,4" Content="SVCB" Command="{Binding SetDnsTypeFilterCommand}" CommandParameter="SVCB"
+                Classes.active="{Binding DnsTypeFilter, Converter={x:Static conv:UiConverters.EqualsParam}, ConverterParameter=SVCB}" />
       </WrapPanel>
     </WrapPanel>
 

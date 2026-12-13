@@ -10,6 +10,7 @@ namespace DomaiNation.Core.Services.Logging;
 public sealed class ActivityLogService
 {
     private const int MaxEntries = 1000;
+    private const long MaxLogFileBytes = 5 * 1024 * 1024; // Rotasi otomatis saat log > 5 MB
     private readonly object _sync = new();
     private readonly List<ActivityLogEntry> _entries = [];
     private readonly PortablePaths _paths;
@@ -67,6 +68,7 @@ public sealed class ActivityLogService
 
             try
             {
+                RotateLogFileIfNeeded();
                 File.AppendAllText(_paths.MainLogFilePath, $"{entry.Timestamp:yyyy-MM-dd HH:mm:ss} [{entry.LevelTag,-5}] [{entry.Source}] {entry.Message}{Environment.NewLine}");
             }
             catch
@@ -76,6 +78,21 @@ public sealed class ActivityLogService
         }
 
         EntryAdded?.Invoke(this, entry);
+    }
+
+    private void RotateLogFileIfNeeded()
+    {
+        if (!File.Exists(_paths.MainLogFilePath))
+        {
+            return;
+        }
+
+        var info = new FileInfo(_paths.MainLogFilePath);
+        if (info.Length >= MaxLogFileBytes)
+        {
+            var backupPath = _paths.MainLogFilePath + ".1";
+            File.Move(_paths.MainLogFilePath, backupPath, overwrite: true);
+        }
     }
 
     public void Clear()

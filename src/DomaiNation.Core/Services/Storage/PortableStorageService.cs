@@ -51,6 +51,7 @@ public sealed class PortableStorageService
 
     public WindowStateData LoadWindowStateSync()
     {
+        _ioLock.Wait();
         try
         {
             if (!File.Exists(Paths.WindowStateFilePath))
@@ -65,10 +66,15 @@ public sealed class PortableStorageService
         {
             return new WindowStateData();
         }
+        finally
+        {
+            _ioLock.Release();
+        }
     }
 
     public void SaveWindowStateSync(WindowStateData state)
     {
+        _ioLock.Wait();
         try
         {
             Paths.EnsureDirectories();
@@ -80,6 +86,10 @@ public sealed class PortableStorageService
         catch
         {
             // Hindari menggagalkan penutupan aplikasi jika file state sedang terkunci
+        }
+        finally
+        {
+            _ioLock.Release();
         }
     }
 

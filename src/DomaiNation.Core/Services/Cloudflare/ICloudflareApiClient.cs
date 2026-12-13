@@ -4,6 +4,8 @@ namespace DomaiNation.Core.Services.Cloudflare;
 
 public interface ICloudflareApiClient
 {
+    TimeSpan RequestTimeout { get; set; }
+
     Task<TokenVerifyResult> VerifyTokenAsync(string apiToken, CancellationToken ct = default);
     Task<List<ZoneInfo>> ListZonesAsync(string apiToken, CloudflareAccountRecord account, CancellationToken ct = default);
     Task<ZoneInfo> GetZoneAsync(string apiToken, string zoneId, CloudflareAccountRecord account, CancellationToken ct = default);

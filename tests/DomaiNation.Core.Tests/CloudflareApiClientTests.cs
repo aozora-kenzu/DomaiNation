@@ -257,4 +257,82 @@ public sealed class CloudflareApiClientTests
         Assert.Equal(403, ex.StatusCode);
         Assert.Contains("Bot Management", ex.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task CreateDnsRecordAsync_BuildsStructuredDataForSrvAndCaa()
+    {
+        var bodies = new List<string>();
+        var handler = new StubHttpMessageHandler(async req =>
+        {
+            var body = await req.Content!.ReadAsStringAsync();
+            bodies.Add(body);
+            return JsonResp("""{"success":true,"result":{"id":"rec-struct","type":"SRV","name":"_sip._tcp.example.com","content":"10 5060 sip.example.com","ttl":1,"proxied":false,"proxiable":false}}""");
+        });
+
+        using var http = new HttpClient(handler);
+        var client = new CloudflareApiClient(http);
+
+        await client.CreateDnsRecordAsync("cf_tok_12345678", "zone-1", new DnsRecordUpsertRequest
+        {
+            Type = "SRV",
+            Name = "_sip._tcp.example.com",
+            Content = "20 5060 sip.example.com",
+            Priority = 5,
+            Ttl = 300
+        });
+
+        await client.CreateDnsRecordAsync("cf_tok_12345678", "zone-1", new DnsRecordUpsertRequest
+        {
+            Type = "CAA",
+            Name = "example.com",
+            Content = "0 issue \"letsencrypt.org\"",
+            Ttl = 300
+        });
+
+        Assert.Equal(2, bodies.Count);
+
+        using var srvDoc = JsonDocument.Parse(bodies[0]);
+        var srvData = srvDoc.RootElement.GetProperty("data");
+        Assert.Equal(5, srvData.GetProperty("priority").GetInt32());
+        Assert.Equal(20, srvData.GetProperty("weight").GetInt32());
+        Assert.Equal(5060, srvData.GetProperty("port").GetInt32());
+        Assert.Equal("sip.example.com", srvData.GetProperty("target").GetString());
+        Assert.False(srvDoc.RootElement.TryGetProperty("content", out _));
+
+        using var caaDoc = JsonDocument.Parse(bodies[1]);
+        var caaData = caaDoc.RootElement.GetProperty("data");
+        Assert.Equal(0, caaData.GetProperty("flags").GetInt32());
+        Assert.Equal("issue", caaData.GetProperty("tag").GetString());
+        Assert.Equal("letsencrypt.org", caaData.GetProperty("value").GetString());
+    }
+
+    [Fact]
+    public async Task ListTunnelsAsync_PaginatesAcrossMultiplePages()
+    {
+        var handler = new StubHttpMessageHandler(req =>
+        {
+            var path = req.RequestUri!.PathAndQuery;
+            if (path.Contains("&page=1", StringComparison.Ordinal))
+            {
+                return Task.FromResult(JsonResp("""{"success":true,"result":[{"id":"tun-1","name":"alpha","status":"healthy"}],"result_info":{"page":1,"total_pages":2}}"""));
+            }
+
+            if (path.Contains("&page=2", StringComparison.Ordinal))
+            {
+                return Task.FromResult(JsonResp("""{"success":true,"result":[{"id":"tun-2","name":"beta","status":"inactive"}],"result_info":{"page":2,"total_pages":2}}"""));
+            }
+
+            return Task.FromResult(JsonResp("""{"success":true,"result":[]}"""));
+        });
+
+        using var http = new HttpClient(handler);
+        var client = new CloudflareApiClient(http);
+        var acc = new CloudflareAccountRecord { Id = "a-1", Label = "Main" };
+
+        var tunnels = await client.ListTunnelsAsync("cf_tok_12345678", "cf-acc-1", acc);
+
+        Assert.Equal(2, tunnels.Count);
+        Assert.Equal("tun-1", tunnels[0].Id);
+        Assert.Equal("tun-2", tunnels[1].Id);
+    }
 }

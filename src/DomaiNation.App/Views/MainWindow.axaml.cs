@@ -123,7 +123,7 @@ public partial class MainWindow : Window
         Height = height;
         _lastNormalSize = new Size(width, height);
 
-        if (saved.X.HasValue && saved.Y.HasValue && saved.X.Value > -2000 && saved.Y.Value > -2000)
+        if (saved.X.HasValue && saved.Y.HasValue && IsPositionOnAnyScreen(saved.X.Value, saved.Y.Value))
         {
             WindowStartupLocation = WindowStartupLocation.Manual;
             Position = new PixelPoint(saved.X.Value, saved.Y.Value);
@@ -151,6 +151,26 @@ public partial class MainWindow : Window
         }
     }
 
+    private bool IsPositionOnAnyScreen(int x, int y)
+    {
+        try
+        {
+            var screens = Screens?.All;
+            if (screens is null || screens.Count == 0)
+            {
+                return x > -2000 && y > -2000;
+            }
+
+            // Pastikan minimal sudut kiri-atas jendela (dengan margin 80px) berada di dalam area kerja monitor aktif
+            var anchor = new PixelPoint(x + 80, y + 40);
+            return screens.Any(s => s.WorkingArea.Contains(anchor));
+        }
+        catch
+        {
+            return x > -2000 && y > -2000;
+        }
+    }
+
     private async void OnWindowOpened(object? sender, EventArgs e)
     {
         if (_restoreMaximizedOnOpen && WindowState != WindowState.Maximized)
@@ -171,6 +191,10 @@ public partial class MainWindow : Window
         else if (e.PropertyName == nameof(MainWindowViewModel.IsDomainPickerOpen) && _vm.IsDomainPickerOpen)
         {
             Avalonia.Threading.Dispatcher.UIThread.Post(() => DomainPickerSearchBox?.Focus());
+        }
+        else if (e.PropertyName == nameof(MainWindowViewModel.IsCommandPaletteOpen) && _vm.IsCommandPaletteOpen)
+        {
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => ModalOverlays?.FocusCommandPaletteSearch());
         }
     }
 

@@ -119,64 +119,54 @@ File ini selalu dibaca setiap kali sesi coding dimulai di direktori `DomaiNation
 
 ---
 
-## 6. Standar UI/UX Desktop (Layout `UniDevUI-Portable` + Tema GitHub Dark)
+## 6. Standar UI/UX Desktop (Zed-Inspired Dark Dock UI)
 
-Struktur layout desktop **wajib mengikuti arsitektur Zed Dock 3-Kolom milik `aozora-kenzu/UniDevUI-Portable`**, dipadukan dengan palet warna ketat **GitHub Dark**:
+Struktur layout desktop menggunakan **Zed-Inspired Dark Dock Shell** (terinspirasi `aozora-kenzu/UniDevUI-Portable` & Zed.dev) dengan palet gelap kontras tinggi:
 
-- **Kerangka Utama Window (`RowDefinitions="38,*,26"`):**
-  1. **Slim 38px Frameless Custom Titlebar (`Grid.Row="0"`):**
-     - `ExtendClientAreaToDecorationsHint="True"`, `ExtendClientAreaChromeHints="NoChrome"`, tanpa header bawaan OS.
-     - **Kiri:** Badge ikon aplikasi (`22x22`), nama aplikasi (`DomaiNation v1`), separator `>`, breadcrumb halaman aktif (`ActiveBreadcrumb`), serta **Active Account Switcher** (dropdown/pill untuk berpindah akun Cloudflare secara instan).
-     - **Kanan:** Tombol toggle panel kanan (`Inspector` / `Hide Inspector`), badge notifikasi update (jika versi baru tersedia di GitHub Releases), dan tombol kontrol window kustom (`─`, glyph Maximize/Restore, `✕`).
-  2. **3-Column Zed Dock Workspace (`Grid.Row="1" ColumnDefinitions="74,*,Auto"`):**
-     - **Kolom 0 — Left 74px Activity Rail (`Width="74"`):**
-       - Navigasi vertikal berisi ikon Hugeicons Stroke Rounded (`16x16`) + label kecil (`FontSize="10"`), dengan item utama di atas dan `Settings` menempel di bagian paling bawah (`RowDefinitions="*,Auto"`):
-         1. `Home` — Dashboard Overview (4-column KPI strip: Active Accounts, Total Zones, DNS Records, Active Tunnels + tombol Quick Sync / Check Update).
-         2. `Domains` — Daftar Zones/Domain, status (`Active`, `Pending`, `Moved`), paket, Nameservers, filter & pencarian.
-         3. `DNS` — Tabel master DNS Records (`A`, `AAAA`, `CNAME`, `TXT`, `MX`, `NS`, `SRV`, `CAA`, `PTR`), toggle Proxied/DNS Only, TTL, import/export JSON & BIND.
-         4. `Tunnels` — Cloudflare Zero Trust Tunnels (`cfd_tunnel`), status connector, Public Hostname / Ingress Routes, serta kontrol jalankan/hentikan `cloudflared.exe` lokal.
-         5. `SSL & Sec` — Mode SSL/TLS (`Off`, `Flexible`, `Full`, `Full (Strict)`), `Always Use HTTPS`, `Automatic HTTPS Rewrites`, `Development Mode`, `Under Attack Mode`, dan **Purge Cache**.
-         6. `Rules` — Single Redirects / Page Rules & utilitas cek propagasi DNS (`DoH` / `nslookup`).
-         7. `Accounts` — Manajemen multi-akun Cloudflare API Token (tambah token, auto-verify, masking `cf_••••••••xxxx`, detail izin/scope, hapus akun).
-         8. `Logs` — Halaman penuh Activity & API/Tunnel Logs yang bisa dicari & difilter berdasarkan level (`INFO`, `OK`, `WARN`, `ERROR`, `CMD`).
-         9. *(Bottom-anchored)* `Settings` — Pengaturan portabel (`data/`), path `cloudflared.exe`, interval auto-refresh, cek update aplikasi, dan informasi *About* (`AKZ Team`).
-     - **Kolom 1 — Center Master Workspace Pane (`RowDefinitions="*,Auto,Auto"`):**
-       - **Row 0 (Main View Host):** Header halaman (judul `FontSize="16"` + subtitle + tombol aksi utama), KPI strip 4 kolom pada `Home`, serta tabel/list master dengan pemotongan teks rapi (`TextTrimming="CharacterEllipsis"`) dan seleksi baris yang terhubung ke panel Inspector kanan.
-       - **Row 1 (Progress Strip — Opsional):** Bar progres tipis saat melakukan bulk sync, import DNS, atau update aplikasi.
-       - **Row 2 (Collapsible Bottom Terminal / Live Log Drawer — `RowDefinitions="30,168"`):** Panel log ringkas yang bisa dibuka/tutup dari statusbar bawah; header `30px` (`LIVE LOGS` + tombol Clear + tombol Collapse) dan area log `168px` (`[Timestamp] [LEVEL] Message`) untuk memantau request Cloudflare API (token ter-masking) dan output `cloudflared`.
-     - **Kolom 2 — Right 372px Docked Inspector Panel (`Width="372"`, collapsible):**
-       - Header `38px` (`INSPECTOR` + tombol `✕` untuk menutup panel).
-       - Menampilkan detail & form aksi kontekstual sesuai item yang dipilih di panel tengah:
-         - Saat memilih **Zone**: ringkasan Zone ID, Account, Plan, Nameservers, dan tombol cepat Purge Cache / buka DNS.
-         - Saat memilih **DNS Record** (atau klik `+ Add Record`): form edit inline Type, Name, Content, TTL, Priority, toggle Proxied (Orange/Grey Cloud), Comment, tombol `Save` & `Delete`.
-         - Saat memilih **Tunnel**: Tunnel ID, Connector status, tombol copy `cloudflared` run token, Start/Stop local `cloudflared`, dan editor Ingress / Public Hostname.
-         - Saat memilih **Account**: status verifikasi token, daftar akun/zone yang terdeteksi, tombol `Set Active`, `Verify Token`, dan `Remove`.
-  3. **Full-Width 26px Bottom Zed Statusbar (`Grid.Row="2"`):**
-     - **Kiri:** Indikator titik status koneksi (hijau/kuning/merah) + nama akun aktif & status token (`Connected · <AccountName>`), domain/zone terpilih, dan indikator mode portabel (`Portable · ./data`).
-     - **Kanan:** Tombol toggle Terminal/Live Log Drawer (`>_ Logs ▲/▼`), info stack (`.NET 10 · Avalonia 12`), dan versi aplikasi (`v1.0.0`).
+- **Kerangka Utama Window (`RowDefinitions="*,26"`):**
+  1. **Main Shell (`Grid.Row="0" ColumnDefinitions="Auto,*"`):**
+     - **Kolom 0 — Collapsible Explorer Tree Sidebar (`248px` expanded / `58px` collapsed, shortcut `Ctrl+B`):**
+       - Header brand `48px` (ikon aplikasi `28x28` + judul `DomaiNation` oleh `AKZ Team`, area drag window).
+       - 3 grup tree collapsible (`WORKSPACE`, `ACTIVE DOMAIN`, `ACCOUNTS & SYSTEM`) dengan ikon Hugeicons Stroke Rounded (`15x15`):
+         - *Workspace:* `Overview`, `All Domains`, `Zero Trust`.
+         - *Active Domain:* `Summary`, `DNS Records`, `SSL / TLS`, `Caching & Purge`, `Security & WAF`, `Rules & Diagnostics`.
+         - *Accounts & System:* `Cloudflare Accounts`, `API Token Guide`, `Live Logs`, `Settings & About`.
+       - Footer status enkripsi DPAPI & pintasan `Settings`.
+     - **Kolom 1 — Right Workspace (`RowDefinitions="48,*"`):**
+       - **Row 0 — Frameless Integrated 48px Topbar:**
+         - `WindowDecorations="BorderOnly"`, `ExtendClientAreaToDecorationsHint="True"`, `ExtendClientAreaTitleBarHeightHint="-1"`.
+         - **Kiri:** Tombol toggle Sidebar (`Ctrl+B`), breadcrumb dinamis (`BreadcrumbGroup / BreadcrumbDomain / BreadcrumbCurrent`), dan area drag window.
+         - **Tengah-Kanan:** Active Account Switcher (`ComboBox`), searchable Active Domain Picker `Popup` (light-dismiss), tombol Command Palette (`Ctrl+K`), badge notifikasi update, dan tombol toggle Inspector.
+         - **Pojok Kanan:** Tombol kontrol window kustom `46x48px` (`Minimize`, `Maximize/Restore`, `Close`).
+       - **Row 1 — Workspace Body (`ColumnDefinitions="*,Auto"`):**
+         - **Center Pane (`RowDefinitions="*,Auto,Auto"`):** Area konten utama scrollable (dengan centered loading spinner overlay saat `IsBusy`), progress strip opsional, serta **Collapsible Bottom Live Log Drawer** (`RowDefinitions="30,168"`).
+         - **Right Docked Inspector Panel (`Width="328"`, collapsible):** Header `38px` (`INSPECTOR` + tombol `✕`) dengan detail kontekstual & tombol copy cepat untuk Zone, DNS Record, Tunnel, atau Account.
+  2. **Full-Width 26px Bottom Statusbar (`Grid.Row="1"`):**
+     - **Kiri:** Titik status koneksi + akun aktif, domain terpilih, dan indikator mode portabel (`Portable · ./data`).
+     - **Kanan:** Tombol toggle Live Log Drawer (`Logs`), info stack (`.NET 10 · Avalonia 12`), dan versi aplikasi.
 - **Persistensi Window State (Wajib):**
-  - Simpan posisi, ukuran, visibilitas Inspector, visibilitas Bottom Log Drawer, dan status window (`Normal` vs `Maximized`) ke `data/window-state.json` saat window berubah/ditutup.
+  - Simpan posisi (tervalidasi terhadap `Screens.All`), ukuran, visibilitas Inspector, visibilitas Bottom Log Drawer, state Sidebar/Tree, dan status window (`Normal` vs `Maximized`) ke `data/window-state.json`.
   - Saat aplikasi dibuka kembali setelah ditutup dalam kondisi `Maximized`, aplikasi **wajib langsung terbuka kembali dalam keadaan `Maximized`**.
-- **Tema GitHub Dark Ketat (Dilarang One Dark / tema lain):**
-  - Background utama aplikasi (`BgAppBrush`): `#0d1117`
-  - Background titlebar / rail / statusbar (`BgChromeBrush`): `#161b22`
-  - Background surface / inspector header (`BgSurfaceBrush`): `#161b22`
-  - Background card / elevated (`BgCardBrush` / `BgElevatedBrush`): `#1c2128` / `#21262d`
-  - Background terminal log / input (`BgTerminalBrush` / `BgInputBrush`): `#010409`
-  - Border utama (`BorderStrongBrush`): `#30363d`, border redup (`BorderSubtleBrush`): `#21262d`
-  - Teks utama (`TextPrimaryBrush`): `#e6edf3`, teks sekunder (`TextSecondaryBrush`): `#8b949e`, teks redup (`TextMutedBrush`): `#7d8590`
-  - Aksen: biru `#58a6ff` / `#2f81f7`, hijau `#3fb950` (Active / Proxied / Healthy), merah `#f85149` (Error / Delete), oranye `#d29922` (Warning / Cloudflare Proxy), ungu `#bc8cff`, kuning `#e3b341`.
-- **Font Tunggal (`IoskeleyMono`):**
-  - Gunakan **hanya 1 font yaitu `IoskeleyMono`** untuk seluruh UI, tabel, badge, inspector, dan log.
-  - Salin file font dari `D:\Fonts\IoskeleyMono\IoskeleyMono` ke `src/DomaiNation/Assets/Fonts/` dan embed sebagai `AvaloniaResource` agar 100% offline-portable.
+- **Tema Zed Dark Mode High-Craft (`DomaiNationTheme.axaml`):**
+  - Background dasar (`BgBaseBrush`): `#0e1015`
+  - Background elevated / sidebar / topbar / statusbar (`BgElevatedBrush`): `#13161c`
+  - Background panel / card (`BgPanelBrush`): `#181c24`
+  - Background hover / active (`BgHoverBrush` / `BgActiveBrush`): `#1f2530` / `#252d3b`
+  - Background input / terminal log (`BgInputBrush`): `#11141a`
+  - Border utama (`BorderBrush`): `#262c36`, border kuat (`BorderStrongBrush`): `#343d4b`, border fokus (`BorderFocusBrush`): `#4c8bf5`
+  - Teks utama (`TextPrimaryBrush`): `#e6edf3`, teks sekunder (`TextSecondaryBrush`): `#8b949e`, teks redup (`TextMutedBrush`): `#656e7a`
+  - Aksen: biru `#4c8bf5` / `#79b8ff`, hijau `#3fb950`, merah `#f85149` / `#ef4444`, kuning/warning `#d29922` / `#e3b341`, oranye Cloudflare `#f38020`, ungu `#bc8cff`.
+- **Font Tunggal (`Ioskeley Mono`):**
+  - Gunakan **hanya 1 font yaitu `Ioskeley Mono`** untuk seluruh UI, tabel, badge, inspector, dan log.
+  - Embed file `.ttf` di `src/DomaiNation.App/Assets/Fonts/` sebagai `AvaloniaResource` agar 100% offline-portable.
 - **Ikon UI & Ikon Aplikasi:**
-  - Gunakan ikon SVG Hugeicons (free Stroke Rounded, 1.5px) dari `D:\icons\hugeicons` (embed lokal, hindari CDN). Nama file di `Assets/Icons/` tetap dipertahankan supaya binding `IconName` di XAML stabil, sedangkan kontrol vektornya menggunakan class `HugeIcon` (`Controls/HugeIcon.cs`).
-  - **Buatkan ikon aplikasi sendiri** (`src/DomaiNation/Assets/Icons/app.ico` multi-size 16/24/32/48/64/128/256px dan `app.png`) menggunakan script generator (`scripts/generate-icon.ps1`): simbol globe/network/shield bergaya Tabler di atas kotak rounded warna GitHub Dark (`#161b22` + border `#30363d` + aksen `#58a6ff` / `#f0883e`), lalu pasang ke `ApplicationIcon` di `.csproj` dan ikon `Window`. **Jangan gunakan logo dari `D:\img`.**
+  - Gunakan ikon SVG Hugeicons (free Stroke Rounded, 1.5px) yang di-embed lokal di `src/DomaiNation.App/Assets/Icons/` dan di-render melalui class `HugeIcon` (`Controls/HugeIcon.cs`).
+  - Ikon aplikasi (`src/DomaiNation.App/Assets/icon.ico` multi-size 16/24/32/48/64/128/256px dan `appicon.png`) dibuat secara programatik lewat `scripts/generate-icon.ps1`. **Jangan gunakan logo dari `D:\img`.**
 - **Notifikasi & Modal:**
   - **Dilarang keras** menggunakan `MessageBox` atau dialog bawaan OS/Avalonia.
-  - Gunakan **in-app toast** untuk info/sukses/error, dan **custom modal overlay** (`Grid.Row="0" Grid.RowSpan="3"`, backdrop `#A6080A0E`) bergaya GitHub Dark + `IoskeleyMono` untuk konfirmasi destruktif (hapus DNS record, hapus tunnel, purge cache, hapus akun).
+  - Gunakan **in-app toast** (tanpa pernah membocorkan plaintext token) untuk info/sukses/error, dan **custom modal overlay** (`ModalOverlaysView`, `Grid.Row="0" Grid.RowSpan="2"`, backdrop `#B806080C`) untuk form & konfirmasi destruktif.
 - **Self-Updater Terverifikasi SHA-256:**
-  - Cek rilis terbaru dari GitHub Releases (`aozora-kenzu/DomaiNation`), tampilkan badge update di custom titlebar, unduh `.exe` atau `.zip` portable, verifikasi hash `.sha256` sebelum mengganti binary, dan lakukan restart aplikasi otomatis.
+  - Cek rilis terbaru dari GitHub Releases (`aozora-kenzu/DomaiNation`), tampilkan badge update di topbar, unduh `.exe` atau `.zip` portable (dengan `HttpClient` ber-timeout panjang), verifikasi hash `.sha256` sebelum mengganti binary via retry-safe updater script, dan restart otomatis.
 
 ---
 

@@ -701,6 +701,6 @@
     </Border>
 
     <!-- ==================== OVERLAYS: DOMAIN PICKER, COMMAND PALETTE, MODALS, TOASTS ==================== -->
-    <views:ModalOverlaysView Grid.Row="0" Grid.RowSpan="2" />
+    <views:ModalOverlaysView x:Name="ModalOverlays" Grid.Row="0" Grid.RowSpan="2" />
   </Grid>
 </Window>

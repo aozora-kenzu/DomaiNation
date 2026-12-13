@@ -15,7 +15,7 @@ using DomaiNation.Core.Services.Update;
 
 namespace DomaiNation.App.ViewModels;
 
-public sealed partial class MainWindowViewModel : ObservableObject
+public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 {
     private readonly PortableStorageService _storage;
     private readonly ActivityLogService _logger;
@@ -29,9 +29,13 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private readonly List<ActivityLogEntry> _allLogs = [];
     private CancellationTokenSource? _autoRefreshCts;
     private CancellationTokenSource? _pageLoadCts;
+    private CancellationTokenSource? _tokenRevealCts;
     private int _activeBusyCount;
     private bool _isInitialized;
     private bool _suppressSelectionPersistence;
+    private string? _lastActiveZoneId;
+    private string? _redirectRulesLoadedZoneId;
+    private bool _disposed;
 
     // Delegate opsional dari MainWindow untuk interaksi platform (Clipboard, File Save/Open, Close)
     public Func<string, Task>? CopyToClipboardAsync { get; set; }
@@ -127,7 +131,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [ObservableProperty] private string _dnsSearchQuery = string.Empty;
     [ObservableProperty] private string _dnsTypeFilter = "ALL";
     [ObservableProperty] private int _currentZoneDnsTotal;
-    public static string[] DnsFilterTypes => ["ALL", "A", "AAAA", "CNAME", "TXT", "MX", "SRV", "NS", "CAA", "PTR"];
+    public static string[] DnsFilterTypes => ["ALL", "A", "AAAA", "CNAME", "TXT", "MX", "SRV", "NS", "CAA", "PTR", "HTTPS", "SVCB"];
 
     // SSL Page
     [ObservableProperty] private SslSettingsInfo? _activeSslSettings;
@@ -263,6 +267,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         try
         {
             Settings = await _storage.LoadSettingsAsync();
+            ApplyApiTimeoutSetting();
             RefreshDetectedCloudflared();
 
             var accStore = await _storage.LoadAccountsAsync();
@@ -370,6 +375,13 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     partial void OnActiveZoneChanged(ZoneInfo? value)
     {
+        var nextId = value?.ZoneId;
+        if (!string.Equals(_lastActiveZoneId, nextId, StringComparison.OrdinalIgnoreCase))
+        {
+            _lastActiveZoneId = nextId;
+            ResetPerZoneState();
+        }
+
         OnPropertyChanged(nameof(HasActiveZone));
         UpdateBreadcrumb();
         if (value is not null)
@@ -382,6 +394,21 @@ public sealed partial class MainWindowViewModel : ObservableObject
             }
             InspectZone(value);
         }
+    }
+
+    private void ResetPerZoneState()
+    {
+        ActiveZoneSummary = null;
+        _currentZoneDnsRecords = [];
+        FilteredDnsRecords.Clear();
+        CurrentZoneDnsTotal = 0;
+        ActiveSslSettings = null;
+        ActiveCachingSettings = null;
+        ActiveSecuritySettings = null;
+        IpAccessRules.Clear();
+        RedirectRules.Clear();
+        _redirectRulesLoadedZoneId = null;
+        DiagResult = null;
     }
 
     partial void OnSelectedGlobalAccountChanged(AccountFilterOption? value)
@@ -482,8 +509,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public async Task NavigateToAsync(AppRoute route, ZoneInfo? zone = null)
     {
-        IsDomainPickerOpen = false;
-        IsCommandPaletteOpen = false;
+        CloseAllModals();
 
         if (zone is not null)
         {
@@ -625,8 +651,23 @@ public sealed partial class MainWindowViewModel : ObservableObject
         {
             await CopyToClipboardAsync(text);
         }
-        var preview = text.Length > 48 ? text[..48] + "..." : text;
+        var sanitized = SecretMasker.SanitizeLogText(text);
+        var preview = sanitized.Length > 48 ? sanitized[..48] + "..." : sanitized;
         ShowToast($"Copied to clipboard: {preview}", "success");
+    }
+
+    [RelayCommand]
+    public Task CopySecretTextAsync(string? text)
+        => CopySensitiveTextAsync(text, "API token");
+
+    public async Task CopySensitiveTextAsync(string? text, string label = "Secret")
+    {
+        if (string.IsNullOrEmpty(text)) return;
+        if (CopyToClipboardAsync is not null)
+        {
+            await CopyToClipboardAsync(text);
+        }
+        ShowToast($"Copied {label} to clipboard.", "success");
     }
 
     [RelayCommand]
@@ -840,16 +881,25 @@ public sealed partial class MainWindowViewModel : ObservableObject
             {
                 target = Accounts.FirstOrDefault(a => a.Id == AccountFormModal.AccountId)
                     ?? throw new InvalidOperationException("Account no longer exists.");
+
+                // Verifikasi & enkripsi token baru terlebih dahulu sebelum memutasi objek target in-memory
+                TokenVerifyResult? verify = null;
+                string? newEncryptedToken = null;
+                string? newTokenHint = null;
+                if (!string.IsNullOrWhiteSpace(rawToken))
+                {
+                    verify = await _cf.VerifyTokenAsync(rawToken);
+                    newEncryptedToken = _protector.Protect(rawToken);
+                    newTokenHint = SecretMasker.MaskToken(rawToken);
+                }
+
                 target.Label = label;
                 target.BadgeColor = AccountFormModal.BadgeColor;
 
-                if (!string.IsNullOrWhiteSpace(rawToken))
+                if (verify is not null && newEncryptedToken is not null && newTokenHint is not null)
                 {
-                    target.EncryptedTokenBase64 = _protector.Protect(rawToken);
-                    target.TokenHint = SecretMasker.MaskToken(rawToken);
-
-                    // Verifikasi ulang otomatis ketika token diperbarui
-                    var verify = await _cf.VerifyTokenAsync(rawToken);
+                    target.EncryptedTokenBase64 = newEncryptedToken;
+                    target.TokenHint = newTokenHint;
                     target.Status = verify.IsValid ? "active" : verify.Status;
                     target.TokenExpiresOn = verify.ExpiresOn;
                     target.DetectedAccounts = verify.Accounts;
@@ -1024,9 +1074,17 @@ public sealed partial class MainWindowViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task ToggleRevealTokenAsync(CloudflareAccountRecord? account)
+    private void ToggleRevealToken(CloudflareAccountRecord? account)
     {
         if (account is null) return;
+
+        var prevCts = Interlocked.Exchange(ref _tokenRevealCts, null);
+        if (prevCts is not null)
+        {
+            try { prevCts.Cancel(); } catch { }
+            prevCts.Dispose();
+        }
+
         if (RevealedAccountId == account.Id)
         {
             RevealedAccountId = null;
@@ -1039,16 +1097,35 @@ public sealed partial class MainWindowViewModel : ObservableObject
             RevealedAccountId = account.Id;
             RevealedPlainToken = _protector.Unprotect(account.EncryptedTokenBase64);
             ShowToast("Token temporarily revealed (auto-hides in 15s).", "warning");
+
+            var cts = new CancellationTokenSource();
+            _tokenRevealCts = cts;
             var snapshotId = account.Id;
-            await Task.Delay(15000);
-            if (RevealedAccountId == snapshotId)
+
+            _ = Task.Run(async () =>
             {
-                RevealedAccountId = null;
-                RevealedPlainToken = null;
-            }
+                try
+                {
+                    await Task.Delay(15000, cts.Token).ConfigureAwait(false);
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        if (RevealedAccountId == snapshotId)
+                        {
+                            RevealedAccountId = null;
+                            RevealedPlainToken = null;
+                        }
+                    });
+                }
+                catch (OperationCanceledException)
+                {
+                    // Dibatalkan saat user menyembunyikan token lebih awal atau mengganti akun
+                }
+            });
         }
         catch (Exception ex)
         {
+            RevealedAccountId = null;
+            RevealedPlainToken = null;
             ShowToast($"Failed to decrypt token: {ex.Message}", "error");
         }
     }
@@ -1585,13 +1662,17 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     private async Task SaveExportTextAsync(string defaultFileName, string filterLabel, string content)
     {
-        string? savedPath = null;
+        string? savedPath;
         if (SaveTextFileDialogAsync is not null)
         {
             savedPath = await SaveTextFileDialogAsync(defaultFileName, filterLabel, content);
+            // Jika user menekan Cancel pada dialog simpan, jangan menulis file fallback diam-diam
+            if (string.IsNullOrWhiteSpace(savedPath))
+            {
+                return;
+            }
         }
-
-        if (string.IsNullOrWhiteSpace(savedPath))
+        else
         {
             var fallback = Path.Combine(_storage.Paths.ExportsDirectory, defaultFileName);
             await File.WriteAllTextAsync(fallback, content);
@@ -1709,12 +1790,28 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         if (ActiveZone is null || ActiveSslSettings is null) return;
         var next = isChecked ?? !ActiveSslSettings.AlwaysUseHttps;
+        var sslSnapshot = ActiveSslSettings;
+
         await RunBusyAsync("Updating Always Use HTTPS...", async () =>
         {
-            var (_, token) = ResolveActiveZoneToken();
-            await _cf.UpdateAlwaysUseHttpsAsync(token, ActiveZone.ZoneId, next);
-            ShowToast($"Always Use HTTPS {(next ? "enabled" : "disabled")}.", "success");
-            await LoadActiveZoneSslAsync();
+            try
+            {
+                var (_, token) = ResolveActiveZoneToken();
+                await _cf.UpdateAlwaysUseHttpsAsync(token, ActiveZone.ZoneId, next);
+                ShowToast($"Always Use HTTPS {(next ? "enabled" : "disabled")}.", "success");
+                await LoadActiveZoneSslAsync();
+            }
+            catch
+            {
+                // Rollback visual ToggleSwitch agar tetap sinkron dengan state server
+                sslSnapshot.AlwaysUseHttps = !next;
+                if (ReferenceEquals(ActiveSslSettings, sslSnapshot))
+                {
+                    ActiveSslSettings = null;
+                    ActiveSslSettings = sslSnapshot;
+                }
+                throw;
+            }
         });
     }
 
@@ -1723,12 +1820,28 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         if (ActiveZone is null || ActiveSslSettings is null) return;
         var next = isChecked ?? !ActiveSslSettings.AutomaticHttpsRewrites;
+        var sslSnapshot = ActiveSslSettings;
+
         await RunBusyAsync("Updating Automatic HTTPS Rewrites...", async () =>
         {
-            var (_, token) = ResolveActiveZoneToken();
-            await _cf.UpdateAutomaticHttpsRewritesAsync(token, ActiveZone.ZoneId, next);
-            ShowToast($"Automatic HTTPS Rewrites {(next ? "enabled" : "disabled")}.", "success");
-            await LoadActiveZoneSslAsync();
+            try
+            {
+                var (_, token) = ResolveActiveZoneToken();
+                await _cf.UpdateAutomaticHttpsRewritesAsync(token, ActiveZone.ZoneId, next);
+                ShowToast($"Automatic HTTPS Rewrites {(next ? "enabled" : "disabled")}.", "success");
+                await LoadActiveZoneSslAsync();
+            }
+            catch
+            {
+                // Rollback visual ToggleSwitch agar tetap sinkron dengan state server
+                sslSnapshot.AutomaticHttpsRewrites = !next;
+                if (ReferenceEquals(ActiveSslSettings, sslSnapshot))
+                {
+                    ActiveSslSettings = null;
+                    ActiveSslSettings = sslSnapshot;
+                }
+                throw;
+            }
         });
     }
 
@@ -1806,6 +1919,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
             .Select(l => l.Trim())
             .Where(l => l.Length > 0)
+            .Distinct(StringComparer.Ordinal)
             .ToList();
 
         if (urls.Count == 0)
@@ -1814,10 +1928,31 @@ public sealed partial class MainWindowViewModel : ObservableObject
             return;
         }
 
+        var invalidUrls = urls
+            .Where(u => !Uri.TryCreate(u, UriKind.Absolute, out var uri) ||
+                        (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            .ToList();
+        if (invalidUrls.Count > 0)
+        {
+            ShowToast($"Invalid URL format detected (must start with http:// or https://): {invalidUrls[0]}", "warning");
+            return;
+        }
+
         await RunBusyAsync($"Purging {urls.Count} URL(s)...", async () =>
         {
             var (_, token) = ResolveActiveZoneToken();
-            await _cf.PurgeUrlsAsync(token, ActiveZone.ZoneId, urls);
+            // Cloudflare membatasi maksimal 30 URL per panggilan purge_cache
+            const int batchSize = 30;
+            var chunks = urls.Chunk(batchSize).ToList();
+            for (var i = 0; i < chunks.Count; i++)
+            {
+                if (chunks.Count > 1)
+                {
+                    BusyStatusText = $"Purging URLs batch {i + 1}/{chunks.Count}...";
+                }
+                await _cf.PurgeUrlsAsync(token, ActiveZone.ZoneId, chunks[i]);
+            }
+
             PurgeCustomUrlsText = string.Empty;
             ShowToast($"Successfully purged {urls.Count} URL(s).", "success");
         });
@@ -1869,12 +2004,28 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         if (ActiveZone is null || ActiveSecuritySettings is null) return;
         var enabled = isChecked ?? !ActiveSecuritySettings.BotFightMode;
+        var secSnapshot = ActiveSecuritySettings;
+
         await RunBusyAsync("Updating Bot Fight Mode...", async () =>
         {
-            var (_, token) = ResolveActiveZoneToken();
-            await _cf.UpdateBotFightModeAsync(token, ActiveZone.ZoneId, enabled);
-            ShowToast($"Bot Fight Mode {(enabled ? "enabled" : "disabled")}.", "success");
-            await LoadActiveZoneSecurityAsync();
+            try
+            {
+                var (_, token) = ResolveActiveZoneToken();
+                await _cf.UpdateBotFightModeAsync(token, ActiveZone.ZoneId, enabled);
+                ShowToast($"Bot Fight Mode {(enabled ? "enabled" : "disabled")}.", "success");
+                await LoadActiveZoneSecurityAsync();
+            }
+            catch
+            {
+                // Rollback visual ToggleSwitch agar tetap sinkron dengan state server
+                secSnapshot.BotFightMode = !enabled;
+                if (ReferenceEquals(ActiveSecuritySettings, secSnapshot))
+                {
+                    ActiveSecuritySettings = null;
+                    ActiveSecuritySettings = secSnapshot;
+                }
+                throw;
+            }
         });
     }
 
@@ -1954,6 +2105,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         if (ActiveZone is null) return;
         var zoneSnapshot = ActiveZone;
+        _redirectRulesLoadedZoneId = null;
+
         await RunBusyAsync($"Loading redirect rules for {zoneSnapshot.Name}...", async () =>
         {
             var (_, token) = ResolveAccountAndToken(zoneSnapshot.AccountRecordId);
@@ -1962,7 +2115,20 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
             RedirectRules.Clear();
             foreach (var r in rules) RedirectRules.Add(r);
+            _redirectRulesLoadedZoneId = zoneSnapshot.ZoneId;
         }, ct);
+    }
+
+    private bool EnsureRedirectRulesLoadedForActiveZone()
+    {
+        if (ActiveZone is null) return false;
+        if (string.Equals(_redirectRulesLoadedZoneId, ActiveZone.ZoneId, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        ShowToast("Redirect rules could not be loaded for this domain. Refresh and verify token permissions before saving to avoid overwriting existing rules.", "warning");
+        return false;
     }
 
     [RelayCommand]
@@ -2038,6 +2204,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private async Task SaveRedirectRuleModalAsync()
     {
         if (RedirectRuleModal is null || ActiveZone is null) return;
+        if (!EnsureRedirectRulesLoadedForActiveZone()) return;
+
         if (string.IsNullOrWhiteSpace(RedirectRuleModal.Description) ||
             string.IsNullOrWhiteSpace(RedirectRuleModal.Expression) ||
             string.IsNullOrWhiteSpace(RedirectRuleModal.TargetUrl))
@@ -2080,6 +2248,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             var saved = await _cf.SaveRedirectRulesAsync(token, ActiveZone.ZoneId, list);
             RedirectRules.Clear();
             foreach (var r in saved) RedirectRules.Add(r);
+            _redirectRulesLoadedZoneId = ActiveZone.ZoneId;
             RedirectRuleModal = null;
             ShowToast("Single Redirect Rules saved.", "success");
         }
@@ -2097,21 +2266,49 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private async Task ToggleRedirectRuleEnabledAsync(RedirectRuleInfo? rule)
     {
         if (rule is null || ActiveZone is null) return;
+        if (!EnsureRedirectRulesLoadedForActiveZone())
+        {
+            // Kembalikan visual switch jika belum tervalidasi
+            rule.Enabled = !rule.Enabled;
+            RefreshRedirectRulesCollection();
+            return;
+        }
+
         await RunBusyAsync("Updating redirect rule state...", async () =>
         {
-            var (_, token) = ResolveActiveZoneToken();
-            var list = RedirectRules.ToList();
-            var saved = await _cf.SaveRedirectRulesAsync(token, ActiveZone.ZoneId, list);
-            RedirectRules.Clear();
-            foreach (var r in saved) RedirectRules.Add(r);
-            ShowToast("Redirect rule updated.", "success");
+            try
+            {
+                var (_, token) = ResolveActiveZoneToken();
+                var list = RedirectRules.ToList();
+                var saved = await _cf.SaveRedirectRulesAsync(token, ActiveZone.ZoneId, list);
+                RedirectRules.Clear();
+                foreach (var r in saved) RedirectRules.Add(r);
+                _redirectRulesLoadedZoneId = ActiveZone.ZoneId;
+                ShowToast("Redirect rule updated.", "success");
+            }
+            catch
+            {
+                // Rollback visual ToggleSwitch agar sesuai state server
+                rule.Enabled = !rule.Enabled;
+                RefreshRedirectRulesCollection();
+                throw;
+            }
         });
+    }
+
+    private void RefreshRedirectRulesCollection()
+    {
+        var copy = RedirectRules.ToList();
+        RedirectRules.Clear();
+        foreach (var item in copy) RedirectRules.Add(item);
     }
 
     [RelayCommand]
     private void RequestDeleteRedirectRule(RedirectRuleInfo? rule)
     {
         if (rule is null || ActiveZone is null) return;
+        if (!EnsureRedirectRulesLoadedForActiveZone()) return;
+
         ConfirmModal = new ConfirmModalState
         {
             Title = "Delete Redirect Rule",
@@ -2126,6 +2323,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
                 var saved = await _cf.SaveRedirectRulesAsync(token, ActiveZone.ZoneId, remaining);
                 RedirectRules.Clear();
                 foreach (var r in saved) RedirectRules.Add(r);
+                _redirectRulesLoadedZoneId = ActiveZone.ZoneId;
                 ShowToast("Redirect rule deleted.", "success");
             }
         };
@@ -2183,7 +2381,14 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
     }
 
-    // ==================== BUSY WRAPPER ====================
+    // ==================== BUSY WRAPPER & LIFECYCLE ====================
+
+    private void ApplyApiTimeoutSetting()
+    {
+        var seconds = Math.Clamp(Settings.ApiTimeoutSeconds, 5, 120);
+        Settings.ApiTimeoutSeconds = seconds;
+        _cf.RequestTimeout = TimeSpan.FromSeconds(seconds);
+    }
 
     private async Task RunBusyAsync(string statusText, Func<Task> action, CancellationToken ct = default)
     {
@@ -2213,6 +2418,30 @@ public sealed partial class MainWindowViewModel : ObservableObject
                 ShowProgressStrip = false;
                 ProgressValue = 0;
             }
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+
+        _logger.EntryAdded -= OnLogEntryAdded;
+        _logger.LogsCleared -= OnLogsCleared;
+        _cloudflaredRunner.StatusChanged -= OnLocalTunnelStatusChanged;
+
+        CancelAndDispose(ref _autoRefreshCts);
+        CancelAndDispose(ref _pageLoadCts);
+        CancelAndDispose(ref _tokenRevealCts);
+    }
+
+    private static void CancelAndDispose(ref CancellationTokenSource? field)
+    {
+        var cts = Interlocked.Exchange(ref field, null);
+        if (cts is not null)
+        {
+            try { cts.Cancel(); } catch { }
+            cts.Dispose();
         }
     }
 }
