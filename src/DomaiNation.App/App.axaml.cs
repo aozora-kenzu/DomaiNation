@@ -69,7 +69,8 @@ public sealed class App : Application
             };
             _updaterHttpClient.DefaultRequestHeaders.UserAgent.ParseAdd(userAgent);
 
-            var cfClient = new CloudflareApiClient(_apiHttpClient, logger);
+            var apiBaseOverride = Environment.GetEnvironmentVariable("DOMAINATION_CF_API_BASE");
+            var cfClient = new CloudflareApiClient(_apiHttpClient, logger, apiBaseOverride);
             var dnsDiag = new DnsPropagationService(_apiHttpClient, logger);
             _cloudflaredRunner = new LocalCloudflaredRunner(paths, logger);
             var updater = new GitHubUpdateService(_updaterHttpClient, paths, logger);

@@ -49,6 +49,8 @@ Authenticate securely using scoped **Cloudflare API Tokens** encrypted locally v
 | Workspace Overview (`Overview`) | All Domains (`All Domains`) |
 | :---: | :---: |
 | <img src="docs/screenshots/overview.png" alt="Workspace Overview" /> | <img src="docs/screenshots/domains.png" alt="All Domains" /> |
+| **DNS Records (`DNS Records`)** | **Zero Trust & Tunnels (`Zero Trust`)** |
+| <img src="docs/screenshots/dns.png" alt="DNS Records" /> | <img src="docs/screenshots/zerotrust.png" alt="Zero Trust & Tunnels" /> |
 | **Cloudflare Accounts (`Accounts`)** | **API Token Guide (`API Token Guide`)** |
 | <img src="docs/screenshots/accounts.png" alt="Cloudflare Accounts" /> | <img src="docs/screenshots/token-guide.png" alt="API Token Guide" /> |
 | **Live Logs & Audit (`Live Logs`)** | **Settings & About (`Settings & About`)** |
