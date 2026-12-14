@@ -154,7 +154,9 @@ DomaiNation/
 
 ## Support & Links
 
-- **Developer:** AKZ Team (`aozora@botsec.dev`)
+- **Developer:** Aozora Kenzu
+- **Organization:** AKZ Team
+- **Email:** [aozora@botsec.dev](mailto:aozora@botsec.dev)
 - **Website:** [https://botsec.dev](https://botsec.dev)
 - **Telegram:** [@AozoraKZ](https://t.me/AozoraKZ)
 - **Repository:** [aozora-kenzu/DomaiNation](https://github.com/aozora-kenzu/DomaiNation)
