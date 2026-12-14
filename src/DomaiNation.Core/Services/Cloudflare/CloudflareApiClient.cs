@@ -601,17 +601,74 @@ public sealed class CloudflareApiClient : ICloudflareApiClient
         DateTimeOffset? createdOn = DateTimeOffset.TryParse(GetNullableStr(raw, "created_on"), out var c) ? c : null;
         DateTimeOffset? modifiedOn = DateTimeOffset.TryParse(GetNullableStr(raw, "modified_on"), out var m) ? m : null;
 
+        var type = GetStr(raw, "type", "A").ToUpperInvariant();
+        var content = GetStr(raw, "content");
+        var priority = GetNullableInt(raw, "priority");
+
+        if (raw.TryGetProperty("data", out var dataEl) && dataEl.ValueKind == JsonValueKind.Object)
+        {
+            switch (type)
+            {
+                case "SRV":
+                {
+                    priority ??= GetNullableInt(dataEl, "priority");
+                    if (string.IsNullOrWhiteSpace(content))
+                    {
+                        var target = GetStr(dataEl, "target");
+                        if (!string.IsNullOrWhiteSpace(target))
+                        {
+                            var weight = GetNullableInt(dataEl, "weight") ?? 0;
+                            var port = GetNullableInt(dataEl, "port") ?? 0;
+                            content = $"{weight} {port} {target}";
+                        }
+                    }
+                    break;
+                }
+
+                case "CAA":
+                {
+                    if (string.IsNullOrWhiteSpace(content))
+                    {
+                        var tag = GetStr(dataEl, "tag");
+                        if (!string.IsNullOrWhiteSpace(tag))
+                        {
+                            var flags = GetNullableInt(dataEl, "flags") ?? 0;
+                            var val = GetStr(dataEl, "value");
+                            content = $"{flags} {tag} \"{val}\"";
+                        }
+                    }
+                    break;
+                }
+
+                case "HTTPS":
+                case "SVCB":
+                {
+                    if (string.IsNullOrWhiteSpace(content))
+                    {
+                        var target = GetStr(dataEl, "target");
+                        if (!string.IsNullOrWhiteSpace(target))
+                        {
+                            var svcPrio = GetNullableInt(dataEl, "priority") ?? 1;
+                            var val = GetStr(dataEl, "value");
+                            content = string.IsNullOrWhiteSpace(val) ? $"{svcPrio} {target}" : $"{svcPrio} {target} {val}";
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+
         return new DnsRecordInfo
         {
             Id = GetStr(raw, "id"),
             ZoneId = GetStr(raw, "zone_id", fallbackZoneId),
-            Type = GetStr(raw, "type", "A"),
+            Type = type,
             Name = GetStr(raw, "name"),
-            Content = GetStr(raw, "content"),
+            Content = content,
             Ttl = GetInt(raw, "ttl", 1),
             Proxied = GetBool(raw, "proxied"),
             Proxiable = GetBool(raw, "proxiable"),
-            Priority = GetNullableInt(raw, "priority"),
+            Priority = priority,
             Comment = GetStr(raw, "comment"),
             Tags = GetStrList(raw, "tags"),
             CreatedOn = createdOn,

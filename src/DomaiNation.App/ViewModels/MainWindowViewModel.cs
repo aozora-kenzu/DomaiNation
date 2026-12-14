@@ -394,6 +394,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             }
             InspectZone(value);
         }
+        else
+        {
+            Settings.LastSelectedZoneId = null;
+            if (_isInitialized && !_suppressSelectionPersistence)
+            {
+                _ = _storage.SaveSettingsAsync(Settings);
+            }
+        }
     }
 
     private void ResetPerZoneState()

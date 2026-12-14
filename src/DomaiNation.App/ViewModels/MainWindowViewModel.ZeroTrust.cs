@@ -3,6 +3,7 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DomaiNation.Core.Models;
+using DomaiNation.Core.Services.Tunnel;
 
 namespace DomaiNation.App.ViewModels;
 
@@ -536,8 +537,10 @@ public sealed partial class MainWindowViewModel
             };
 
             var list = ActiveTunnelIngress.ToList();
+            string? previousHost = null;
             if (TunnelHostnameModal.IsEdit && TunnelHostnameModal.EditIndex >= 0 && TunnelHostnameModal.EditIndex < list.Count)
             {
+                previousHost = list[TunnelHostnameModal.EditIndex].Hostname;
                 list[TunnelHostnameModal.EditIndex] = rule;
             }
             else
@@ -548,54 +551,28 @@ public sealed partial class MainWindowViewModel
             var fallback = SelectedTunnelConfig?.FallbackService ?? "http_status:404";
             await _cf.PutTunnelConfigAsync(token, SelectedTunnel.CfAccountId, SelectedTunnel.Id, list, fallback);
 
-            // Auto-create / update DNS CNAME -> <tunnel-id>.cfargotunnel.com (Proxied)
-            var dnsSyncedNote = string.Empty;
+            // Auto-create / update / cleanup DNS CNAME -> <tunnel-id>.cfargotunnel.com (Proxied)
+            var syncRes = new TunnelDnsSyncResult();
             if (TunnelHostnameModal.AutoSyncDnsCname)
             {
-                var matchingZone = AllZones
-                    .Where(z => z.AccountRecordId == SelectedTunnel.AccountRecordId)
-                    .OrderByDescending(z => z.Name.Length)
-                    .FirstOrDefault(z => host.Equals(z.Name, StringComparison.OrdinalIgnoreCase) ||
-                                         host.EndsWith("." + z.Name, StringComparison.OrdinalIgnoreCase));
+                var remainingUsesPrev = !string.IsNullOrWhiteSpace(previousHost) &&
+                    list.Any(r => r.Hostname.Equals(previousHost, StringComparison.OrdinalIgnoreCase));
 
-                if (matchingZone is not null)
-                {
-                    var cnameTarget = $"{SelectedTunnel.Id}.cfargotunnel.com";
-                    var existingDns = await _cf.ListDnsRecordsAsync(token, matchingZone.ZoneId);
-                    var existingRec = existingDns.FirstOrDefault(r => r.Name.Equals(host, StringComparison.OrdinalIgnoreCase));
-
-                    var dnsReq = new DnsRecordUpsertRequest
-                    {
-                        Type = "CNAME",
-                        Name = host,
-                        Content = cnameTarget,
-                        Ttl = 1,
-                        Proxied = true,
-                        Comment = $"Managed by DomaiNation Tunnel ({SelectedTunnel.Name})"
-                    };
-
-                    if (existingRec is not null && existingRec.Type.Equals("CNAME", StringComparison.OrdinalIgnoreCase))
-                    {
-                        await _cf.UpdateDnsRecordAsync(token, matchingZone.ZoneId, existingRec.Id, dnsReq);
-                        dnsSyncedNote = " + DNS CNAME updated";
-                    }
-                    else if (existingRec is null)
-                    {
-                        await _cf.CreateDnsRecordAsync(token, matchingZone.ZoneId, dnsReq);
-                        dnsSyncedNote = " + DNS CNAME created";
-                    }
-                    else
-                    {
-                        dnsSyncedNote = $" (DNS skipped: existing {existingRec.Type} record conflicts)";
-                        _logger.Warn("Tunnels", $"Skipped CNAME sync for {host} because an existing {existingRec.Type} record already exists.");
-                    }
-                }
+                syncRes = await TunnelDnsSyncService.SyncHostnameCnameAsync(
+                    _cf,
+                    token,
+                    AllZones.ToList(),
+                    SelectedTunnel,
+                    host,
+                    previousHost,
+                    remainingUsesPrev,
+                    _logger);
             }
 
             TunnelHostnameModal = null;
             ShowToast(
-                $"Saved Public Hostname {host}{dnsSyncedNote}.",
-                dnsSyncedNote.Contains("conflicts", StringComparison.OrdinalIgnoreCase) ? "warning" : "success");
+                $"Saved Public Hostname {host}{syncRes.SummaryNote}.",
+                syncRes.HasPartialFailure ? "warning" : "success");
             await RefreshSelectedTunnelDetailAsync();
         }
         catch (Exception ex)
@@ -625,7 +602,20 @@ public sealed partial class MainWindowViewModel
                 var remaining = ActiveTunnelIngress.Where(r => r != rule).ToList();
                 var fallback = SelectedTunnelConfig?.FallbackService ?? "http_status:404";
                 await _cf.PutTunnelConfigAsync(token, SelectedTunnel.CfAccountId, SelectedTunnel.Id, remaining, fallback);
-                ShowToast($"Removed Public Hostname {rule.Hostname}.", "success");
+
+                var stillUsed = remaining.Any(r => r.Hostname.Equals(rule.Hostname, StringComparison.OrdinalIgnoreCase));
+                var cleanup = await TunnelDnsSyncService.CleanupDeletedHostnameCnameAsync(
+                    _cf,
+                    token,
+                    AllZones.ToList(),
+                    SelectedTunnel,
+                    rule.Hostname,
+                    stillUsed,
+                    _logger);
+
+                ShowToast(
+                    $"Removed Public Hostname {rule.Hostname}{cleanup.SummaryNote}.",
+                    cleanup.HasPartialFailure ? "warning" : "success");
                 await RefreshSelectedTunnelDetailAsync();
             }
         };

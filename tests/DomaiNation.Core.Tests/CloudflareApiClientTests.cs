@@ -335,4 +335,58 @@ public sealed class CloudflareApiClientTests
         Assert.Equal("tun-1", tunnels[0].Id);
         Assert.Equal("tun-2", tunnels[1].Id);
     }
+
+    [Fact]
+    public async Task ListDnsRecordsAsync_MapsStructuredDataForSrvCaaHttpsAndSvcb()
+    {
+        var handler = new StubHttpMessageHandler(_ =>
+            Task.FromResult(JsonResp("""
+            {
+              "success": true,
+              "result_info": { "page": 1, "total_pages": 1 },
+              "result": [
+                {
+                  "id": "srv-1",
+                  "type": "SRV",
+                  "name": "_sip._tcp.example.com",
+                  "ttl": 300,
+                  "data": { "priority": 5, "weight": 20, "port": 5060, "target": "sip.example.com" }
+                },
+                {
+                  "id": "caa-1",
+                  "type": "CAA",
+                  "name": "example.com",
+                  "ttl": 300,
+                  "data": { "flags": 0, "tag": "issue", "value": "letsencrypt.org" }
+                },
+                {
+                  "id": "https-1",
+                  "type": "HTTPS",
+                  "name": "example.com",
+                  "ttl": 300,
+                  "data": { "priority": 1, "target": ".", "value": "alpn=\"h2,h3\"" }
+                },
+                {
+                  "id": "svcb-1",
+                  "type": "SVCB",
+                  "name": "_dns.example.com",
+                  "ttl": 300,
+                  "data": { "priority": 2, "target": "dns.example.com", "value": "" }
+                }
+              ]
+            }
+            """)));
+
+        using var http = new HttpClient(handler);
+        var client = new CloudflareApiClient(http);
+
+        var records = await client.ListDnsRecordsAsync("cf_tok_12345678", "zone-1");
+
+        Assert.Equal(4, records.Count);
+        Assert.Equal(5, records[0].Priority);
+        Assert.Equal("20 5060 sip.example.com", records[0].Content);
+        Assert.Equal("0 issue \"letsencrypt.org\"", records[1].Content);
+        Assert.Equal("1 . alpn=\"h2,h3\"", records[2].Content);
+        Assert.Equal("2 dns.example.com", records[3].Content);
+    }
 }

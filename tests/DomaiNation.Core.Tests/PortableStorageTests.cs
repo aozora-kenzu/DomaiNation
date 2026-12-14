@@ -89,6 +89,22 @@ public sealed class PortableStorageTests : IDisposable
         Assert.Equal(120, loaded.X);
     }
 
+    [Fact]
+    public async Task SaveSettingsAsync_PersistsClearedLastSelectedZoneId()
+    {
+        var storage = new PortableStorageService(new PortablePaths(_tempRoot));
+        await storage.SaveSettingsAsync(new AppSettings { LastSelectedZoneId = "zone-123" });
+
+        var updated = await storage.LoadSettingsAsync();
+        Assert.Equal("zone-123", updated.LastSelectedZoneId);
+
+        updated.LastSelectedZoneId = null;
+        await storage.SaveSettingsAsync(updated);
+
+        var reloaded = await storage.LoadSettingsAsync();
+        Assert.Null(reloaded.LastSelectedZoneId);
+    }
+
     public void Dispose()
     {
         try
