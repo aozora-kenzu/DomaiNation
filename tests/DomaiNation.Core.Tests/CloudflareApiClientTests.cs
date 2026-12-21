@@ -389,4 +389,67 @@ public sealed class CloudflareApiClientTests
         Assert.Equal("1 . alpn=\"h2,h3\"", records[2].Content);
         Assert.Equal("2 dns.example.com", records[3].Content);
     }
+
+    [Fact]
+    public async Task TunnelConfig_RoundTripsOriginRequestFieldsWhenNoTlsVerifyChanges()
+    {
+        string? capturedPutBody = null;
+        var handler = new StubHttpMessageHandler(async req =>
+        {
+            if (req.Method == HttpMethod.Get)
+            {
+                return JsonResp("""
+                {
+                  "success": true,
+                  "result": {
+                    "version": 4,
+                    "config": {
+                      "ingress": [
+                        {
+                          "hostname": "app.example.com",
+                          "service": "https://localhost:8443",
+                          "originRequest": {
+                            "noTLSVerify": true,
+                            "httpHostHeader": "internal.example.local",
+                            "originServerName": "sni.example.local",
+                            "connectTimeout": "30s"
+                          }
+                        },
+                        { "service": "http_status:404" }
+                      ]
+                    }
+                  }
+                }
+                """);
+            }
+
+            capturedPutBody = await req.Content!.ReadAsStringAsync();
+            return JsonResp("""{"success":true,"result":{"version":5}}""");
+        });
+
+        using var http = new HttpClient(handler);
+        var client = new CloudflareApiClient(http);
+
+        var loaded = await client.GetTunnelConfigAsync("cf_tok_12345678", "acc-1", "tun-1");
+        var rule = Assert.Single(loaded.Ingress);
+        Assert.NotNull(rule.OriginRequest);
+        Assert.True(rule.OriginRequest.NoTlsVerify);
+        Assert.Equal("internal.example.local", rule.OriginRequest.HttpHostHeader);
+        Assert.Equal("sni.example.local", rule.OriginRequest.OriginServerName);
+
+        // Simulasikan edit modal yang hanya mematikan NoTlsVerify tanpa menghapus field lain
+        var clonedOrigin = rule.OriginRequest.Clone();
+        clonedOrigin.NoTlsVerify = false;
+        rule.OriginRequest = clonedOrigin.HasAnySetting ? clonedOrigin : null;
+
+        await client.PutTunnelConfigAsync("cf_tok_12345678", "acc-1", "tun-1", [rule], loaded.FallbackService);
+
+        Assert.NotNull(capturedPutBody);
+        using var doc = JsonDocument.Parse(capturedPutBody);
+        var orEl = doc.RootElement.GetProperty("config").GetProperty("ingress")[0].GetProperty("originRequest");
+        Assert.False(orEl.TryGetProperty("noTLSVerify", out _));
+        Assert.Equal("internal.example.local", orEl.GetProperty("httpHostHeader").GetString());
+        Assert.Equal("sni.example.local", orEl.GetProperty("originServerName").GetString());
+        Assert.Equal("30s", orEl.GetProperty("connectTimeout").GetString());
+    }
 }

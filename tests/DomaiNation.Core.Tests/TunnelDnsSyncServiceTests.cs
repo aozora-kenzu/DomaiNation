@@ -174,4 +174,118 @@ public sealed class TunnelDnsSyncServiceTests
         Assert.Contains("failed", result.SummaryNote, StringComparison.OrdinalIgnoreCase);
         Assert.False(string.IsNullOrWhiteSpace(result.WarningMessage));
     }
+
+    [Fact]
+    public async Task SyncHostnameCnameAsync_SkipsConflictingExternalCnameUnlessTakeoverApproved()
+    {
+        var calls = new List<string>();
+        var handler = new StubHttpMessageHandler(req =>
+        {
+            var path = req.RequestUri!.PathAndQuery;
+            calls.Add($"{req.Method.Method} {path}");
+
+            if (req.Method == HttpMethod.Get && path.Contains("/dns_records", StringComparison.Ordinal))
+            {
+                return JsonResp("""
+                {
+                  "success": true,
+                  "result_info": { "page": 1, "total_pages": 1 },
+                  "result": [
+                    {
+                      "id": "rec-ext",
+                      "type": "CNAME",
+                      "name": "shop.example.com",
+                      "content": "shops.myshopify.com",
+                      "comment": "External storefront"
+                    }
+                  ]
+                }
+                """);
+            }
+
+            if (req.Method == HttpMethod.Patch && path.EndsWith("/dns_records/rec-ext", StringComparison.Ordinal))
+            {
+                return JsonResp("""{"success":true,"result":{"id":"rec-ext","type":"CNAME","name":"shop.example.com","content":"tun-123.cfargotunnel.com"}}""");
+            }
+
+            return JsonResp("""{"success":true,"result":{}}""");
+        });
+
+        using var http = new HttpClient(handler);
+        var cf = new CloudflareApiClient(http);
+
+        // Default: jangan timpa CNAME milik layanan lain
+        var conflict = await TunnelDnsSyncService.SyncHostnameCnameAsync(
+            cf,
+            "cf_tok_12345678",
+            CreateZones(),
+            CreateTunnel(),
+            newHost: "shop.example.com");
+
+        Assert.True(conflict.HasPartialFailure);
+        Assert.True(conflict.HasConflictingCname);
+        Assert.Equal("rec-ext", conflict.ConflictingRecordId);
+        Assert.Equal("shops.myshopify.com", conflict.ConflictingRecordTarget);
+        Assert.DoesNotContain(calls, c => c.StartsWith("PATCH ", StringComparison.Ordinal));
+
+        // Setelah konfirmasi eksplisit: izinkan pengambilalihan
+        var takeover = await TunnelDnsSyncService.SyncHostnameCnameAsync(
+            cf,
+            "cf_tok_12345678",
+            CreateZones(),
+            CreateTunnel(),
+            newHost: "shop.example.com",
+            allowOverwriteConflictingCname: true);
+
+        Assert.False(takeover.HasPartialFailure);
+        Assert.False(takeover.HasConflictingCname);
+        Assert.Contains("updated", takeover.SummaryNote, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(calls, c => c == "PATCH /client/v4/zones/z-1/dns_records/rec-ext");
+    }
+
+    [Fact]
+    public async Task SyncHostnameCnameAsync_UpdatesExistingCnamePointingToSameTunnel()
+    {
+        var calls = new List<string>();
+        var handler = new StubHttpMessageHandler(req =>
+        {
+            var path = req.RequestUri!.PathAndQuery;
+            calls.Add($"{req.Method.Method} {path}");
+
+            if (req.Method == HttpMethod.Get)
+            {
+                return JsonResp("""
+                {
+                  "success": true,
+                  "result_info": { "page": 1, "total_pages": 1 },
+                  "result": [
+                    {
+                      "id": "rec-same",
+                      "type": "CNAME",
+                      "name": "app.example.com",
+                      "content": "tun-123.cfargotunnel.com",
+                      "comment": ""
+                    }
+                  ]
+                }
+                """);
+            }
+
+            return JsonResp("""{"success":true,"result":{"id":"rec-same","type":"CNAME","name":"app.example.com","content":"tun-123.cfargotunnel.com"}}""");
+        });
+
+        using var http = new HttpClient(handler);
+        var cf = new CloudflareApiClient(http);
+
+        var result = await TunnelDnsSyncService.SyncHostnameCnameAsync(
+            cf,
+            "cf_tok_12345678",
+            CreateZones(),
+            CreateTunnel(),
+            newHost: "app.example.com");
+
+        Assert.False(result.HasPartialFailure);
+        Assert.False(result.HasConflictingCname);
+        Assert.Contains(calls, c => c == "PATCH /client/v4/zones/z-1/dns_records/rec-same");
+    }
 }

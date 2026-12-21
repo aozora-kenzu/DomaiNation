@@ -63,6 +63,24 @@ public static class DnsBindParser
                 var prio = r.Priority ?? 10;
                 sb.AppendLine($"{fqdn}\t{ttl}\tIN\tMX\t{prio}\t{content}");
             }
+            else if (r.Type.Equals("SRV", StringComparison.OrdinalIgnoreCase))
+            {
+                var srvTokens = content.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
+                if (srvTokens.Length >= 4 &&
+                    int.TryParse(srvTokens[0], out var inlinePrio) &&
+                    int.TryParse(srvTokens[1], out _) &&
+                    int.TryParse(srvTokens[2], out _))
+                {
+                    var prio = r.Priority ?? inlinePrio;
+                    var rest = string.Join(" ", srvTokens.Skip(1));
+                    sb.AppendLine($"{fqdn}\t{ttl}\tIN\tSRV\t{prio}\t{rest}");
+                }
+                else
+                {
+                    var prio = r.Priority ?? 10;
+                    sb.AppendLine($"{fqdn}\t{ttl}\tIN\tSRV\t{prio}\t{content}");
+                }
+            }
             else
             {
                 sb.AppendLine($"{fqdn}\t{ttl}\tIN\t{r.Type.ToUpperInvariant()}\t{content}");
@@ -158,25 +176,55 @@ public static class DnsBindParser
             }
 
             int? priority = null;
-            if (type == "MX" && int.TryParse(tokens[idx], out var prio))
+            string content;
+            if (type == "MX")
             {
+                if (!int.TryParse(tokens[idx], out var prio) || prio < 0 || prio > 65535)
+                {
+                    continue;
+                }
+
                 priority = prio;
                 idx++;
-            }
+                if (idx >= tokens.Count)
+                {
+                    continue;
+                }
 
-            if (idx >= tokens.Count)
-            {
-                continue;
+                content = string.Join(" ", tokens.Skip(idx)).Trim().TrimEnd('.');
             }
+            else if (type == "SRV")
+            {
+                // Format BIND SRV standar: <priority> <weight> <port> <target>
+                if (tokens.Count - idx < 4 ||
+                    !int.TryParse(tokens[idx], out var srvPrio) || srvPrio < 0 || srvPrio > 65535 ||
+                    !int.TryParse(tokens[idx + 1], out var srvWeight) || srvWeight < 0 || srvWeight > 65535 ||
+                    !int.TryParse(tokens[idx + 2], out var srvPort) || srvPort < 0 || srvPort > 65535)
+                {
+                    continue;
+                }
 
-            var content = string.Join(" ", tokens.Skip(idx)).Trim();
-            if (type == "TXT" && content.Length >= 2 && content.StartsWith('"') && content.EndsWith('"'))
-            {
-                content = content[1..^1].Replace("\\\"", "\"");
+                priority = srvPrio;
+                var rawTarget = tokens[idx + 3].Trim();
+                var srvTarget = rawTarget == "." ? "." : rawTarget.TrimEnd('.');
+                if (string.IsNullOrWhiteSpace(srvTarget))
+                {
+                    continue;
+                }
+
+                content = $"{srvWeight} {srvPort} {srvTarget}";
             }
-            else if (type is "CNAME" or "MX" or "NS" or "PTR")
+            else
             {
-                content = content.TrimEnd('.');
+                content = string.Join(" ", tokens.Skip(idx)).Trim();
+                if (type == "TXT" && content.Length >= 2 && content.StartsWith('"') && content.EndsWith('"'))
+                {
+                    content = content[1..^1].Replace("\\\"", "\"");
+                }
+                else if (type is "CNAME" or "NS" or "PTR")
+                {
+                    content = content.TrimEnd('.');
+                }
             }
 
             results.Add(new DnsRecordUpsertRequest

@@ -9,6 +9,9 @@ public sealed class TunnelDnsSyncResult
     public string SummaryNote { get; set; } = string.Empty;
     public bool HasPartialFailure { get; set; }
     public string? WarningMessage { get; set; }
+    public bool HasConflictingCname { get; set; }
+    public string? ConflictingRecordId { get; set; }
+    public string? ConflictingRecordTarget { get; set; }
 }
 
 /// <summary>
@@ -54,7 +57,8 @@ public static class TunnelDnsSyncService
         string? previousHost = null,
         bool remainingUsesPreviousHost = false,
         ActivityLogService? logger = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        bool allowOverwriteConflictingCname = false)
     {
         var result = new TunnelDnsSyncResult();
         var notes = new List<string>();
@@ -81,8 +85,24 @@ public static class TunnelDnsSyncService
 
                 if (existingRec is not null && existingRec.Type.Equals("CNAME", StringComparison.OrdinalIgnoreCase))
                 {
-                    await cf.UpdateDnsRecordAsync(token, matchingZone.ZoneId, existingRec.Id, dnsReq, ct).ConfigureAwait(false);
-                    notes.Add(" + DNS CNAME updated");
+                    var actualTarget = existingRec.Content.Trim().TrimEnd('.');
+                    var pointsToThisTunnel = actualTarget.Equals(cnameTarget, StringComparison.OrdinalIgnoreCase);
+
+                    if (pointsToThisTunnel || allowOverwriteConflictingCname)
+                    {
+                        await cf.UpdateDnsRecordAsync(token, matchingZone.ZoneId, existingRec.Id, dnsReq, ct).ConfigureAwait(false);
+                        notes.Add(" + DNS CNAME updated");
+                    }
+                    else
+                    {
+                        result.HasPartialFailure = true;
+                        result.HasConflictingCname = true;
+                        result.ConflictingRecordId = existingRec.Id;
+                        result.ConflictingRecordTarget = actualTarget;
+                        notes.Add($" (DNS skipped: existing CNAME points to {actualTarget})");
+                        warnings.Add($"Existing CNAME for {newHost} points to '{actualTarget}'. Confirm takeover to overwrite it.");
+                        logger?.Warn("Tunnels", $"Skipped CNAME sync for {newHost} because an existing CNAME points to '{actualTarget}' instead of '{cnameTarget}'.");
+                    }
                 }
                 else if (existingRec is null)
                 {

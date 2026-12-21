@@ -109,6 +109,7 @@ public sealed partial class TunnelHostnameModalState : ObservableObject
 {
     public bool IsEdit { get; init; }
     public int EditIndex { get; init; } = -1;
+    public TunnelOriginRequestInfo? OriginalOriginRequest { get; init; }
     public string Title => IsEdit ? "Edit Public Hostname" : "Add Public Hostname";
 
     [ObservableProperty] private string _hostname = string.Empty;

@@ -488,6 +488,7 @@ public sealed partial class MainWindowViewModel
         {
             IsEdit = true,
             EditIndex = idx,
+            OriginalOriginRequest = rule.OriginRequest?.Clone(),
             Hostname = rule.Hostname,
             Path = rule.Path ?? string.Empty,
             Protocol = proto,
@@ -528,19 +529,36 @@ public sealed partial class MainWindowViewModel
             var (_, token) = ResolveAccountAndToken(SelectedTunnel.AccountRecordId);
             var fullService = target.Contains("://", StringComparison.Ordinal) ? target : $"{TunnelHostnameModal.Protocol}{target}";
 
+            var list = ActiveTunnelIngress.ToList();
+            string? previousHost = null;
+            TunnelOriginRequestInfo? existingOrigin = TunnelHostnameModal.OriginalOriginRequest?.Clone();
+            if (TunnelHostnameModal.IsEdit && TunnelHostnameModal.EditIndex >= 0 && TunnelHostnameModal.EditIndex < list.Count)
+            {
+                previousHost = list[TunnelHostnameModal.EditIndex].Hostname;
+                existingOrigin ??= list[TunnelHostnameModal.EditIndex].OriginRequest?.Clone();
+            }
+
+            TunnelOriginRequestInfo? mergedOrigin;
+            if (existingOrigin is not null)
+            {
+                existingOrigin.NoTlsVerify = TunnelHostnameModal.NoTlsVerify;
+                mergedOrigin = existingOrigin.HasAnySetting ? existingOrigin : null;
+            }
+            else
+            {
+                mergedOrigin = TunnelHostnameModal.NoTlsVerify ? new TunnelOriginRequestInfo { NoTlsVerify = true } : null;
+            }
+
             var rule = new TunnelIngressRuleInfo
             {
                 Hostname = host,
                 Path = string.IsNullOrWhiteSpace(TunnelHostnameModal.Path) ? null : TunnelHostnameModal.Path.Trim(),
                 Service = fullService,
-                OriginRequest = TunnelHostnameModal.NoTlsVerify ? new TunnelOriginRequestInfo { NoTlsVerify = true } : null
+                OriginRequest = mergedOrigin
             };
 
-            var list = ActiveTunnelIngress.ToList();
-            string? previousHost = null;
             if (TunnelHostnameModal.IsEdit && TunnelHostnameModal.EditIndex >= 0 && TunnelHostnameModal.EditIndex < list.Count)
             {
-                previousHost = list[TunnelHostnameModal.EditIndex].Hostname;
                 list[TunnelHostnameModal.EditIndex] = rule;
             }
             else
@@ -569,11 +587,44 @@ public sealed partial class MainWindowViewModel
                     _logger);
             }
 
+            var activeTunnel = SelectedTunnel;
             TunnelHostnameModal = null;
             ShowToast(
                 $"Saved Public Hostname {host}{syncRes.SummaryNote}.",
                 syncRes.HasPartialFailure ? "warning" : "success");
             await RefreshSelectedTunnelDetailAsync();
+
+            if (syncRes.HasConflictingCname && activeTunnel is not null)
+            {
+                var conflictingTarget = syncRes.ConflictingRecordTarget ?? "another target";
+                var tunnelTarget = $"{activeTunnel.Id}.cfargotunnel.com";
+                ConfirmModal = new ConfirmModalState
+                {
+                    Title = "Take Over Existing CNAME?",
+                    Message = $"An existing CNAME record for '{host}' already points to '{conflictingTarget}'. Overwrite it to route traffic to this Cloudflare Tunnel instead?",
+                    Highlight = $"{host} -> {tunnelTarget}",
+                    ConfirmLabel = "Overwrite CNAME",
+                    IsDanger = true,
+                    OnConfirmAsync = async () =>
+                    {
+                        var (_, confirmToken) = ResolveAccountAndToken(activeTunnel.AccountRecordId);
+                        var takeoverRes = await TunnelDnsSyncService.SyncHostnameCnameAsync(
+                            _cf,
+                            confirmToken,
+                            AllZones.ToList(),
+                            activeTunnel,
+                            host,
+                            logger: _logger,
+                            allowOverwriteConflictingCname: true);
+
+                        ShowToast(
+                            takeoverRes.HasPartialFailure
+                                ? $"Failed to overwrite CNAME for {host}: {takeoverRes.WarningMessage}"
+                                : $"Updated DNS CNAME {host} -> {tunnelTarget}.",
+                            takeoverRes.HasPartialFailure ? "warning" : "success");
+                    }
+                };
+            }
         }
         catch (Exception ex)
         {

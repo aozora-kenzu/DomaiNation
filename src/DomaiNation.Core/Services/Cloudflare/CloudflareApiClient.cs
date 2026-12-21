@@ -1772,14 +1772,32 @@ public sealed class CloudflareApiClient : ICloudflareApiClient
                         var noTls = GetBool(orEl, "noTLSVerify");
                         var hostHdr = GetNullableStr(orEl, "httpHostHeader");
                         var sni = GetNullableStr(orEl, "originServerName");
-                        if (noTls || !string.IsNullOrWhiteSpace(hostHdr) || !string.IsNullOrWhiteSpace(sni))
+                        Dictionary<string, JsonElement>? extraProps = null;
+
+                        foreach (var prop in orEl.EnumerateObject())
                         {
-                            originReq = new TunnelOriginRequestInfo
+                            if (prop.Name.Equals("noTLSVerify", StringComparison.OrdinalIgnoreCase) ||
+                                prop.Name.Equals("httpHostHeader", StringComparison.OrdinalIgnoreCase) ||
+                                prop.Name.Equals("originServerName", StringComparison.OrdinalIgnoreCase))
                             {
-                                NoTlsVerify = noTls,
-                                HttpHostHeader = hostHdr,
-                                OriginServerName = sni
-                            };
+                                continue;
+                            }
+
+                            extraProps ??= new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+                            extraProps[prop.Name] = prop.Value.Clone();
+                        }
+
+                        var parsedOrigin = new TunnelOriginRequestInfo
+                        {
+                            NoTlsVerify = noTls,
+                            HttpHostHeader = hostHdr,
+                            OriginServerName = sni,
+                            AdditionalProperties = extraProps
+                        };
+
+                        if (parsedOrigin.HasAnySetting)
+                        {
+                            originReq = parsedOrigin;
                         }
                     }
 
@@ -1833,6 +1851,13 @@ public sealed class CloudflareApiClient : ICloudflareApiClient
             if (rule.OriginRequest is not null)
             {
                 var orDict = new Dictionary<string, object>();
+                if (rule.OriginRequest.AdditionalProperties is { Count: > 0 })
+                {
+                    foreach (var kv in rule.OriginRequest.AdditionalProperties)
+                    {
+                        orDict[kv.Key] = kv.Value;
+                    }
+                }
                 if (rule.OriginRequest.NoTlsVerify)
                 {
                     orDict["noTLSVerify"] = true;

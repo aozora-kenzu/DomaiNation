@@ -2,7 +2,7 @@
 
 <img src="src/DomaiNation.App/Assets/appicon.png" alt="DomaiNation Logo" width="96" height="96" />
 
-<h1>DomaiNation v1 (v1.0.2)</h1>
+<h1>DomaiNation v1 (v1.0.3)</h1>
 
 <p><strong>Native Portable Windows Cloudflare Multi-Account, DNS &amp; Zero Trust Manager</strong><br />
 Built with <strong>.NET 10</strong> + <strong>Avalonia UI 12</strong> &middot; Zero Edge / WebView2 Overhead &middot; Styled with Zed-Inspired Dark Dock UI &amp; Ioskeley Mono</p>
@@ -89,7 +89,7 @@ Authenticate securely using scoped **Cloudflare API Tokens** encrypted locally v
 
 ## Portable Setup & Directory Layout
 
-Download either the standalone `DomaiNation.exe` or the portable `DomaiNation-v1.0.2-win-x64-portable.zip` archive from the [Releases](https://github.com/aozora-kenzu/DomaiNation/releases) page (verified via `DomaiNation.exe.sha256`) and place `DomaiNation.exe` in any writable folder (e.g., `D:\Tools\DomaiNation\`).
+Download either the standalone `DomaiNation.exe` or the portable `DomaiNation-v1.0.3-win-x64-portable.zip` archive from the [Releases](https://github.com/aozora-kenzu/DomaiNation/releases) page (verified via `DomaiNation.exe.sha256`) and place `DomaiNation.exe` in any writable folder (e.g., `D:\Tools\DomaiNation\`).
 
 All configuration, encrypted tokens, caches, exports, updates, and logs are stored strictly inside the portable `data/` directory alongside `DomaiNation.exe` — with **zero** Windows Registry writes and **zero** `%AppData%` footprint:
 
@@ -144,7 +144,7 @@ DomaiNation/
 │   ├── DomaiNation.Core/      # Pure .NET 10 services: Cloudflare REST v4, DPAPI Vault, Storage, BIND, DoH, cloudflared Runner, Updater
 │   └── DomaiNation.App/       # Avalonia UI 12 MVVM app, Zed theme resources, bundled Ioskeley Mono, HugeIcon & 47 Hugeicons SVGs
 ├── tests/
-│   └── DomaiNation.Core.Tests/# Offline xUnit verification suite (35 tests: DPAPI, masking, storage, API, SRV/CAA, tunnel CNAME sync, BIND, runner, updater)
+│   └── DomaiNation.Core.Tests/# Offline xUnit verification suite (39 tests: DPAPI, masking, storage, API, SRV/CAA, tunnel CNAME sync, BIND, runner, updater)
 └── scripts/
     ├── generate-icon.ps1      # Programmatic multi-size icon.ico & appicon.png generator
     └── publish.ps1            # Single-file win-x64 release publisher + SHA-256 generator

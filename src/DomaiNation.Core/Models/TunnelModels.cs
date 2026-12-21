@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace DomaiNation.Core.Models;
 
 public sealed class TunnelConnectionInfo
@@ -50,6 +52,23 @@ public sealed class TunnelOriginRequestInfo
     public bool NoTlsVerify { get; set; }
     public string? HttpHostHeader { get; set; }
     public string? OriginServerName { get; set; }
+    public Dictionary<string, JsonElement>? AdditionalProperties { get; set; }
+
+    public bool HasAnySetting =>
+        NoTlsVerify ||
+        !string.IsNullOrWhiteSpace(HttpHostHeader) ||
+        !string.IsNullOrWhiteSpace(OriginServerName) ||
+        (AdditionalProperties is { Count: > 0 });
+
+    public TunnelOriginRequestInfo Clone() => new()
+    {
+        NoTlsVerify = NoTlsVerify,
+        HttpHostHeader = HttpHostHeader,
+        OriginServerName = OriginServerName,
+        AdditionalProperties = AdditionalProperties is { Count: > 0 }
+            ? AdditionalProperties.ToDictionary(kv => kv.Key, kv => kv.Value.Clone(), StringComparer.Ordinal)
+            : null
+    };
 }
 
 public sealed class TunnelIngressRuleInfo
